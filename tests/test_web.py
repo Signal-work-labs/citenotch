@@ -372,3 +372,42 @@ def test_check_flags_reordered_ellipsis_quote_in_review(site):
     assert finding["status"] == "quote_mismatch"
     assert finding["evidence"] == ["Separate trial of a legislator", "is unfair to the accused"]
     assert "not in that order" in payload["html"]
+
+
+def test_upload_quota_runs_before_document_parser(site, monkeypatch):
+    from claimcheck import web
+    from claimcheck.accounts import LIMITS
+
+    monkeypatch.setitem(LIMITS, "checks", 1)
+    cookie = site.sign_in("junior@firm.in")
+    assert site.call("/check", b"plain text", cookie=cookie)[0] == 200
+
+    def should_not_parse(_):
+        pytest.fail("over-quota uploads must not be parsed")
+
+    monkeypatch.setattr(web, "_parse_upload", should_not_parse)
+    assert site.call("/check", docx("A sample brief"), cookie=cookie)[0] == 429
+
+
+def test_web_audit_does_not_store_document_details(site):
+    cookie = site.sign_in("junior@firm.in")
+    code, _, _ = site.call("/check", docx("Mamman Khan v. State of Haryana, 2025 INSC 1113."), cookie=cookie)
+    assert code == 200
+    events = [json.loads(line) for line in site.log.read_text().splitlines()]
+    checked = [event["data"] for event in events if event["event"] == "document_checked"]
+    assert len(checked) == 1 and checked[0]["claims"] == 1
+    assert set(checked[0]) == {"user", "claims", "unchecked", "worst"}
+    assert all("doc_sha256" not in event["data"] for event in events)
+    assert verify_chain(site.log)[0]
+
+
+def test_worker_timeout_reports_generic_error(monkeypatch):
+    from claimcheck import web
+
+    def timeout(*args, **kwargs):
+        assert "CLAIMCHECK_SMTP_PASSWORD" not in kwargs["env"]
+        raise web.subprocess.TimeoutExpired(args[0], kwargs["timeout"])
+
+    monkeypatch.setattr(web.subprocess, "run", timeout)
+    with pytest.raises(BadInput, match="exceeded its limits"):
+        web._parse_upload(docx("A sample brief"))
