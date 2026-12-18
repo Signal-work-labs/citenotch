@@ -17,12 +17,14 @@ import json
 import os
 import re
 import sqlite3
+import subprocess
 import sys
 import threading
 import zipfile
 from html import escape
 from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 from xml.etree import ElementTree
 
@@ -304,6 +306,28 @@ def _read_pdf(data: bytes) -> PDFBrief:
         return read_pdf(data, MAX_TEXT)
     except PDFInputError as error:
         raise BadInput(str(error)) from None
+
+
+def _parse_upload(data: bytes) -> tuple[str, PDFBrief | None]:
+    """Extract structured uploads in a separate process, never in a request thread."""
+    if not data.startswith((b"%PDF-", b"PK\x03\x04")):
+        return read_document(data), None
+    try:
+        done = subprocess.run(
+            [sys.executable, "-s", "-m", "claimcheck.upload_worker"], input=data,
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=12, check=True,
+            env={"PYTHONPATH": str(Path(__file__).resolve().parent.parent), "PYTHONUTF8": "1"},
+        )
+        payload = json.loads(done.stdout)
+    except (subprocess.SubprocessError, OSError, ValueError):
+        raise BadInput("Document processing exceeded its limits or could not finish. Try a smaller TXT copy.") from None
+    if "error" in payload:
+        raise BadInput(payload["error"])
+    if payload["pdf"] is not None:
+        pdf = PDFBrief(payload["text"], tuple(payload["pdf"]["page_offsets"]),
+                       tuple(payload["pdf"]["unreadable_pages"]), payload["pdf"]["skipped_running_headers"])
+        return pdf.text, pdf
+    return payload["text"], None
 
 
 def _docx_text(data: bytes) -> str:
@@ -844,22 +868,25 @@ def make_server(
             self.html(admin_page(user, accounts, link=link, link_for=email))
 
         def check(self, user: User) -> None:
+            try:
+                accounts.limit(("checks", user.id))
+            except Throttled:
+                self.close_connection = True
+                return self.reply(429, "You have checked many briefs in the last 15 minutes. Please wait a little.")
             raw = self.body(MAX_UPLOAD, "The file is too large (limit 5 MB).")
             if raw is None:
                 return
-            if not busy.acquire(timeout=20):
+            if not busy.acquire(blocking=False):
                 return self.reply(503, "Another brief is being checked. Please try again shortly.")
             try:
-                pdf = _read_pdf(raw) if raw.startswith(b"%PDF-") else None
-                text = pdf.text if pdf else read_document(raw)
-                accounts.limit(("checks", user.id))
+                text, pdf = _parse_upload(raw)
                 warnings = pdf.warnings() if pdf else []
-                record("check_requested", user=user.id, doc_sha256=hashlib.sha256(text.encode("utf-8")).hexdigest())
-                report = Verifier(corpus, audit=audit).check_text(text, coverage_warnings=warnings)
+                record("check_requested", user=user.id)
+                report = Verifier(corpus).check_text(text, coverage_warnings=warnings)
+                record("document_checked", user=user.id, claims=len(report.findings), unchecked=len(report.unchecked),
+                       worst=report.worst.value)
             except BadInput as e:
                 return self.reply(400, str(e))
-            except Throttled:
-                return self.reply(429, "You have checked many briefs in the last 15 minutes. Please wait a little.")
             except Exception as e:  # say nothing of the brief in logs
                 print(f"check failed: {type(e).__name__}", file=sys.stderr)
                 return self.reply(500, "The check failed. Nothing was verified.")

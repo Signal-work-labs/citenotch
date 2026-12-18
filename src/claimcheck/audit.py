@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
@@ -51,7 +52,7 @@ class AuditLog:
             "prev": self._prev,
         }
         entry["hash"] = _digest(entry)
-        with self.path.open("a", encoding="utf-8") as fh:
+        with open(self.path, "a", encoding="utf-8", opener=lambda path, flags: os.open(path, flags, 0o600)) as fh:
             fh.write(json.dumps(entry, sort_keys=True, ensure_ascii=False) + "\n")
         self._seq, self._prev = entry["seq"], entry["hash"]
         return entry

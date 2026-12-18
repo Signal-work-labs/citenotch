@@ -77,9 +77,9 @@ per provider (see `src/claimcheck/oauth.py`), and register `<public URL>/oauth/c
 signs in someone whose verified address already has an account or invitation. Microsoft apps must send the optional `xms_edov`
 and `email` claims. With email set (`CLAIMCHECK_SMTP_*`, `CLAIMCHECK_MAIL_FROM`, see `src/claimcheck/mail.py`), people reset forgotten passwords
 themselves, and with `CLAIMCHECK_SIGNUP=open` anyone may create an account: they are emailed a link and choose their password
-there, so nobody can sign up with someone else's address. Each user may check 20 briefs per 15 minutes.
+there, so nobody can sign up with someone else's address. Each user may attempt 20 checks per 15 minutes. PDF and DOCX extraction runs in a disposable process with a wall-clock limit and POSIX CPU and Linux address-space limits where supported. Configure an HTTPS reverse proxy with connection, request-body, and rate limits.
 There is no two-factor sign-in for password accounts yet.
-Serve it behind HTTPS. Briefs are not stored; the audit log keeps citations, unchecked references and reasons.
+Serve it behind HTTPS. Briefs are not stored by the web checker. Its optional audit log records user IDs and aggregate check outcomes, not citation text or document fingerprints. Existing audit files and backups are unchanged; protect or retire them according to your retention policy. The separate CLI audit still records detailed findings.
 
 ## What it checks
 
