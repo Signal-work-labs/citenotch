@@ -406,7 +406,7 @@ function showComparison() {
   comparison = undefined;
   const panel = out.querySelector('#comparison');
   if (!panel) return;
-  const isBaseline = baseline?.hash === exportData.doc_sha256;
+  const isBaseline = baseline?.hash === exportData.doc_sha256 && baseline.corpus_sha256 === exportData.corpus_sha256;
   const pin = out.querySelector('#pin-baseline');
   pin.disabled = isBaseline;
   pin.textContent = isBaseline ? 'Current baseline' : 'Use as baseline';
@@ -415,13 +415,33 @@ function showComparison() {
   if (panel.hidden) return;
 
   const groups = compareVersions(baseline.entries, versionEntries(exportData));
-  comparison = {baseline_sha256: baseline.hash, groups};
+  const previousCorpus = baseline.corpus_sha256;
+  const currentCorpus = exportData.corpus_sha256;
+  const corpusNotice = !previousCorpus || !currentCorpus
+    ? 'One review did not record a corpus snapshot. Differences may not come from draft edits.'
+    : previousCorpus !== currentCorpus
+      ? 'These checks used different corpus snapshots. Differences may come from the corpus, not the draft.'
+      : '';
+  comparison = {
+    baseline_sha256: baseline.hash, groups,
+    ...(previousCorpus ? {baseline_corpus_sha256: previousCorpus} : {}),
+    ...(corpusNotice ? {corpus_notice: corpusNotice} : {}),
+  };
   const heading = document.createElement('h3');
   heading.textContent = 'Review changes since baseline';
   const hint = document.createElement('p');
   hint.className = 'hint';
   hint.textContent = 'Start with still flagged, new, and not detected. An item not detected may have been edited, removed, or missed; it is not a confirmed fix. Review decisions are not copied to the revised brief.';
-  panel.append(heading, hint);
+  panel.append(heading);
+  if (corpusNotice) {
+    const notice = document.createElement('p');
+    notice.className = 'hint';
+    const label = document.createElement('strong');
+    label.textContent = corpusNotice;
+    notice.append(label);
+    panel.append(notice);
+  }
+  panel.append(hint);
   for (const [group, label] of Object.entries(changeLabels)) {
     const rows = groups[group];
     const details = document.createElement('details');
@@ -676,6 +696,7 @@ function readableReport(report) {
   const lines = [
     'CiteNotch review', 'Document SHA-256: ' + report.doc_sha256,
     'Automated report status: ' + report.worst.replaceAll('_', ' '), report.corpus_note,
+    ...(report.corpus_sha256 ? ['Corpus snapshot SHA-256: ' + report.corpus_sha256] : []),
     ...(report.coverage_warnings || [])
   ];
   function addReview(target, index) {
@@ -708,6 +729,10 @@ function readableReport(report) {
   });
   if (report.comparison) {
     lines.push('', 'Compared with baseline ' + report.comparison.baseline_sha256);
+    if (report.comparison.baseline_corpus_sha256) {
+      lines.push('Baseline corpus snapshot SHA-256: ' + report.comparison.baseline_corpus_sha256);
+    }
+    if (report.comparison.corpus_notice) lines.push(report.comparison.corpus_notice);
     for (const [group, label] of Object.entries(changeLabels)) {
       const entries = report.comparison.groups[group];
       lines.push(label + ': ' + entries.length, ...entries.map(describeChange));
@@ -867,7 +892,9 @@ out.addEventListener('click', event => {
     return;
   }
   if (event.target.id === 'pin-baseline' && exportData) {
-    baseline = {hash: exportData.doc_sha256, entries: versionEntries(exportData)};
+    baseline = {
+      hash: exportData.doc_sha256, corpus_sha256: exportData.corpus_sha256, entries: versionEntries(exportData),
+    };
     updateBaseline();
     event.target.closest('.report-options').open = false;
     document.getElementById('remove-baseline').focus();
