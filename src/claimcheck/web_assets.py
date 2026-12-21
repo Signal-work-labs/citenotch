@@ -725,6 +725,8 @@ function readableReport(report) {
   });
   report.unchecked.forEach((reference, index) => {
     lines.push('', reference, 'Automated finding: unchecked reference');
+    const pages = report.pdf?.unchecked_pages?.[index];
+    if (pages?.length) lines.push('PDF ' + (pages.length === 1 ? 'page ' : 'pages ') + pages.join(', '));
     addReview('unchecked', index);
   });
   if (report.comparison) {
@@ -766,7 +768,10 @@ function reviewerHandoff(report) {
     const decision = reviews.get(target + '-' + index);
     if (decision === 'confirmed' || decision === 'corrected' || (status === 'verified' && decision !== 'unresolved')) return;
     const [first, last] = pages || [];
-    const page = Number.isInteger(first) && Number.isInteger(last)
+    const uncheckedPages = target === 'unchecked' ? (report.pdf?.unchecked_pages?.[index] || []).filter(Number.isInteger) : [];
+    const page = uncheckedPages.length
+      ? ' · PDF ' + (uncheckedPages.length === 1 ? 'page ' : 'pages ') + uncheckedPages.join(', ')
+      : Number.isInteger(first) && Number.isInteger(last)
       ? ' · PDF ' + (first === last ? 'page ' + first : 'pages ' + first + '–' + last) : '';
     outstanding.push('- ' + (target === 'finding' ? 'Finding ' : 'Unchecked reference ') + (index + 1) +
       ': ' + label(identifier) + page + ' · ' + (statusLabels[status] || 'Check manually') +

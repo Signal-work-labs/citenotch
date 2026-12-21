@@ -465,6 +465,14 @@ def _review_fields(target: str, index: int) -> str:
     )
 
 
+def _reference_pdf_pages(report: Report, reference: str, pdf: PDFBrief | None) -> list[int]:
+    if pdf is None:
+        return []
+    unreadable = set(pdf.unreadable_pages)
+    return sorted({page for start, end in report.unchecked_spans.get(reference, ())
+                   for page in range(pdf.page(start), pdf.page(end - 1) + 1) if page not in unreadable})
+
+
 def render_html(report: Report, *, interactive: bool = False, pdf: PDFBrief | None = None) -> str:
     checked = len(report.findings)
     verified = report.counts.get(Status.VERIFIED.value, 0)
@@ -555,10 +563,14 @@ def render_html(report: Report, *, interactive: bool = False, pdf: PDFBrief | No
         out.append("</article>")
     references = []
     for index, reference in enumerate(report.unchecked):
+        location = "".join(
+            f'<span class="pdf-location" data-pdf-page="{page}">PDF page {page}</span>'
+            for page in _reference_pdf_pages(report, reference, pdf)
+        )
         references.append(
             f'<article class="finding review" data-finding="unchecked" aria-labelledby="reference-title-{index}">'
             f'<header class="finding-header"><h3 id="reference-title-{index}">{escape(reference)}</h3>'
-            '<div class="finding-meta"><span class="badge">Not checked</span></div></header>'
+            f'<div class="finding-meta"><span class="badge">Not checked</span>{location}</div></header>'
             f'<p class="finding-reason">{escape(_unchecked_reason(reference))}</p>'
             + (_review_fields("unchecked", index) if interactive else "") + "</article>"
         )
@@ -909,6 +921,10 @@ def make_server(
                     data["pdf"] = {"pages": len(pdf.page_offsets), "unreadable_pages": pdf.unreadable_pages}
                     if pdf.skipped_running_headers:
                         data["pdf"]["skipped_running_headers"] = pdf.skipped_running_headers
+                    unchecked_pages = {index: pages for index, reference in enumerate(report.unchecked)
+                                       if (pages := _reference_pdf_pages(report, reference, pdf))}
+                    if unchecked_pages:
+                        data["pdf"]["unchecked_pages"] = unchecked_pages
                     for finding in data["findings"]:
                         citation = finding["claim"]["citation"]
                         finding["pdf_pages"] = [pdf.page(citation["start"]), pdf.page(citation["end"] - 1)]

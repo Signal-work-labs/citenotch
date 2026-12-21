@@ -123,6 +123,7 @@ class Report:
 
     coverage_warnings: list[str] = field(default_factory=list)
     corpus_sha256: str = ""
+    unchecked_spans: dict[str, list[tuple[int, int]]] = field(default_factory=dict, repr=False)
 
     @property
     def counts(self) -> dict[str, int]:

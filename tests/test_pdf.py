@@ -112,3 +112,33 @@ def test_pdf_keeps_standalone_citations_without_numbering_pattern():
     assert result.skipped_running_headers == 0
     assert "[2025] 10 S.C.R. 184" in result.text
     assert "[2025] 10 S.C.R. 512" in result.text
+
+
+def test_unchecked_pdf_references_keep_repeated_pages_after_header_exclusions(site):
+    data = make_pdf(
+        "Opening remarks.",
+        "[2025] 10 S.C.R. 132\nSee (2026) 4 XYZ 9 for the next issue.",
+        "",
+        "[2025] 10 S.C.R. 134\nSee (2026) 4 XYZ 9 for the remaining issue.",
+        "[2025] 10 S.C.R. 135\nClosing remarks.",
+    )
+    cookie = site.sign_in("junior@firm.in")
+    code, body, _ = site.call("/check", data, cookie=cookie, Accept="application/json")
+    assert code == 200
+    payload = json.loads(body)
+    assert payload["report"]["unchecked"] == ["(2026) 4 XYZ 9"]
+    assert payload["report"]["pdf"] == {"pages": 5, "unreadable_pages": [3],
+                                      "skipped_running_headers": 3, "unchecked_pages": {"0": [2, 4]}}
+    assert 'data-pdf-page="2"' in payload["html"] and 'data-pdf-page="4"' in payload["html"]
+    assert 'data-pdf-page="3"' not in payload["html"]
+    assert payload["report"]["worst"] == "needs_review"
+
+
+def test_unchecked_text_reference_never_guesses_a_page(site):
+    cookie = site.sign_in("junior@firm.in")
+    code, body, _ = site.call("/check", b"See (2026) 4 XYZ 9 for the next issue.", cookie=cookie,
+                              Accept="application/json")
+    assert code == 200
+    payload = json.loads(body)
+    assert payload["report"]["unchecked"] == ["(2026) 4 XYZ 9"]
+    assert "pdf" not in payload["report"] and "data-pdf-page" not in payload["html"]

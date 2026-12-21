@@ -20,7 +20,7 @@ from typing import Protocol
 
 from .audit import AuditLog
 from .corpus import BM25, Case, Corpus, find_subsequence, name_similarity
-from .extract import extract_claims, find_citations, find_unchecked
+from .extract import extract_claims, find_citations, find_unchecked_occurrences
 from .models import SEVERITY, CitationCandidate, Claim, Finding, QuoteChange, Report, Status, normalise_reporter
 from .textutil import content_stems, has_negation, word_excerpt, words
 
@@ -154,12 +154,14 @@ class Verifier:
         claims = extract_claims(text)
         findings = [self.check_claim(c) for c in claims]
         note = self.corpus.note()
-        unchecked = find_unchecked(text)
+        unchecked_spans = find_unchecked_occurrences(text)
+        unchecked = list(unchecked_spans)
         if not claims:
             note += " No supported citations were found in the text, so nothing was verified."
         report = Report(
             doc_sha256=digest, findings=findings, corpus_note=note, unchecked=unchecked,
             coverage_warnings=coverage_warnings or [], corpus_sha256=self.corpus.snapshot_sha256,
+            unchecked_spans=unchecked_spans,
         )
         if self.audit:
             self.audit.append(
