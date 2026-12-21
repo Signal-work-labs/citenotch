@@ -36,6 +36,8 @@ def test_exact_scc_alias_and_scr_citation_resolve_to_same_case(backfill, tmp_pat
     assert report.worst == Status.VERIFIED
     assert report.findings[0].source.parallel_citation == "(2022) 17 SCC 154"
     assert "Matched via parallel citation: (2022) 17 SCC 154" in render_html(report)
+    assert "does not verify the cited edition or its page numbers" in render_html(report)
+    assert "Direct match in this index" not in render_html(report)
     other = Verifier(corpus).check_text(TEXT + " Satyender v. Saroj, (2022) 17 SCC 155.")
     assert other.worst == Status.NEEDS_REVIEW  # a mapped alias never proves a different SCC number wrong
 
