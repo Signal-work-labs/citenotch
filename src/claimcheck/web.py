@@ -533,10 +533,28 @@ def render_html(report: Report, *, interactive: bool = False, pdf: PDFBrief | No
             '<p id="save-status" role="status"></p>'
         )
         out.append('<section id="comparison" aria-label="Version comparison" hidden></section>')
-    if pdf and pdf.skipped_running_headers:
-        out.append(f'<p class="hint">Skipped {pdf.skipped_running_headers} repeated reporter page headers.</p>')
+    if pdf:
+        pages = len(pdf.page_offsets)
+        extracted = pages - len(pdf.unreadable_pages)
+        out.append(
+            '<section aria-label="PDF coverage" class="pdf-coverage">'
+            f'<p><strong>PDF coverage:</strong> Text extracted from {extracted} of {pages} PDF pages. '
+            'CiteNotch checks supported references it detects in that text; it does not check every citation.</p>'
+        )
+        if pdf.unreadable_pages:
+            locations = ", ".join(
+                f'<span data-pdf-page="{page}">PDF page {page}</span>' for page in pdf.unreadable_pages
+            )
+            out.append(
+                '<p class="coverage-warning">No text extracted: ' + locations +
+                '. Check those pages manually or upload an OCR copy.</p>'
+            )
+        if pdf.skipped_running_headers:
+            out.append(f'<p class="hint">Skipped {pdf.skipped_running_headers} repeated reporter page headers.</p>')
+        out.append('</section>')
     for warning in report.coverage_warnings:
-        out.append(f'<p class="coverage-warning">{escape(warning)}</p>')
+        if not pdf or warning not in pdf.warnings():
+            out.append(f'<p class="coverage-warning">{escape(warning)}</p>')
     if unchecked:
         items = "".join(
             f"<li>{count:,}: {_UNCHECKED_REASONS[kind][0]}</li>"

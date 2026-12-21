@@ -65,6 +65,9 @@ def test_pdf_findings_locate_pages_and_flag_incomplete_coverage(site):
     assert payload["report"]["findings"][0]["status"] == "verified"
     assert payload["report"]["findings"][0]["pdf_pages"] == [3, 3]
     assert 'data-pdf-page="3"' in payload["html"]
+    assert 'data-pdf-page="2">PDF page 2' in payload["html"]
+    assert 'Text extracted from 2 of 3 PDF pages.' in payload["html"]
+    assert 'does not check every citation' in payload["html"]
     assert "All detected citations passed" not in payload["html"]
     checked = [json.loads(line)["data"] for line in site.log.read_text().splitlines()
                if json.loads(line)["event"] == "document_checked"]
@@ -130,7 +133,9 @@ def test_unchecked_pdf_references_keep_repeated_pages_after_header_exclusions(si
     assert payload["report"]["pdf"] == {"pages": 5, "unreadable_pages": [3],
                                       "skipped_running_headers": 3, "unchecked_pages": {"0": [2, 4]}}
     assert 'data-pdf-page="2"' in payload["html"] and 'data-pdf-page="4"' in payload["html"]
-    assert 'data-pdf-page="3"' not in payload["html"]
+    reference_html = payload["html"].split('data-finding="unchecked"', 1)[1].split("</article>", 1)[0]
+    assert 'data-pdf-page="3"' not in reference_html
+    assert 'No text extracted: <span data-pdf-page="3">PDF page 3' in payload["html"]
     assert payload["report"]["worst"] == "needs_review"
 
 
