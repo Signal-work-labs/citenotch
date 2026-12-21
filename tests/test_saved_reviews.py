@@ -28,6 +28,7 @@ def test_opt_in_save_reopen_edit_search_export_and_delete(site):
     location = "/saved-reviews/" + identity["id"]
     code, body, _ = site.call("/saved-reviews?q=haryana", cookie=cookie)
     assert code == 200 and "Haryana &lt;appeal&gt;" in body and "1 unresolved" in body
+    assert f'{location}#pending">Resume pending review' in body
     assert "No saved reviews match" in site.call("/saved-reviews?q=irrelevant", cookie=cookie)[1]
     assert f'data-saved-review="{identity["id"]}"' in site.call(location, cookie=cookie)[1]
     loaded = json.loads(site.call(location + "/data", cookie=cookie)[1])
@@ -38,7 +39,9 @@ def test_opt_in_save_reopen_edit_search_export_and_delete(site):
     update = {**identity, "title": "Revised title", "reviews": [annotation]}
     assert post(site, "/saved-reviews", update, cookie)[0] == 200
     assert "changed in another tab" in post(site, "/saved-reviews", update, cookie)[1]
-    assert "Review complete" in site.call("/saved-reviews", cookie=cookie)[1]
+    final_list = site.call("/saved-reviews", cookie=cookie)[1]
+    assert "No pending findings" in final_list
+    assert "Resume pending review" not in final_list
     status, data, headers = site.call("/saved-reviews/export", cookie=cookie)
     assert status == 200 and headers["Content-Disposition"].startswith("attachment")
     assert json.loads(data)[0]["reviews"] == [annotation]

@@ -649,8 +649,10 @@ function updateReviewProgress(changedRow) {
     visible += Number(!row.hidden);
   }
   const next = out.querySelector('#next-pending');
-  next.hidden = false;
-  next.disabled = pending === 0;
+  if (next) {
+    next.hidden = false;
+    next.disabled = pending === 0;
+  }
   const progress = out.querySelector('#review-progress');
   const pendingText = number.format(pending) + (pending === 1 ? ' item left' : ' items left') +
     ' for human review. Decisions do not change automated findings.';
@@ -857,6 +859,21 @@ async function reopenReview(id) {
     resumeSummary.textContent = 'Your saved review is ready.';
     message('');
     showReview();
+    if (window.location.hash === '#pending') {
+      const filter = out.querySelector('#report-filter');
+      if (filter) {
+        filter.value = 'remaining';
+        updateReviewProgress();
+        const entry = out.querySelector('[data-finding]:not([hidden]) .review-entry');
+        if (entry) {
+          lastPendingRow = entry.closest('[data-finding]');
+          entry.open = true;
+          entry.querySelector('summary').focus();
+        } else {
+          filter.focus();
+        }
+      }
+    }
   } catch {
     message('Could not open the saved review. Return to Saved reviews and try again.', true);
   } finally {
