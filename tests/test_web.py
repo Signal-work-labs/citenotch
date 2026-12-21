@@ -202,9 +202,7 @@ def test_brief_intake_exposes_two_inputs_and_keeps_javascript_fallback_safe(site
     assert '<div id="paste-panel" hidden>' in html
     assert 'aria-controls="upload-panel" hidden>Use a file instead' in html
     assert 'id="brief-actions" class="form-row brief-actions" hidden' in html
-    assert '<summary>Try a sample brief</summary>' in html
-    assert 'Nothing is uploaded or checked against your corpus.' in html
-    assert '<del>may</del>' in html and '<ins>must</ins>' in html
+    assert '<a href="/sample-review">Explore a fictional review</a>' in html
     assert '<span>Upload a brief</span>' in html
     assert 'aria-describedby="text-help"' in html and 'aria-describedby="file-help"' in html
     assert 'id="run" type="submit" disabled' in html
@@ -432,3 +430,19 @@ def test_review_queue_is_distinct_from_automated_result(site):
     assert 'value="remaining">Remaining review' in payload["html"]
     assert 'Decisions do not change automated findings' in payload["html"]
     assert payload["report"]["worst"] != "verified"
+
+
+def test_fictional_walkthrough_is_isolated_and_shows_distinct_results(site):
+    assert site.call("/sample-review")[0] == 303
+    cookie = site.sign_in("junior@firm.in")
+    before = site.log.read_bytes() if site.log.exists() else None
+    code, html, _ = site.call("/sample-review", cookie=cookie)
+    assert code == 200
+    assert "Nothing is uploaded, saved, or checked against your corpus" in html
+    assert '<span class="badge">Verified</span>' in html
+    assert '<span class="badge">Quote mismatch</span>' in html
+    assert '<span class="badge">Not checked</span>' in html
+    assert "<del>may</del>" in html and "<ins>must</ins>" in html
+    assert "Mamman Khan" not in html and 'id="open-save"' not in html
+    assert (site.log.read_bytes() if site.log.exists() else None) == before
+    assert json.loads(site.call("/saved-reviews/export", cookie=cookie)[1]) == []
