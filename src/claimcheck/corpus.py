@@ -112,7 +112,8 @@ class Case:
         return JudgmentSource(
             self.name, self.court, self.year, [display(key) for key in self.citations],
             self.decision_date, edition, pdf_url, self.synthetic, locations,
-            display(matched_key) if matched_key in self.aliases and matched_key not in self.citations else "",
+            parallel_citation=display(matched_key) if matched_key in self.aliases and matched_key not in self.citations else "",
+            indexed_citation=display(matched_key) if matched_key in self.citations else "",
         )
 
     def clear_caches(self) -> None:

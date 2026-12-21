@@ -88,6 +88,7 @@ class JudgmentSource:
     # One entry per evidence excerpt, referring to the extracted text, never a court pinpoint.
     evidence_paragraphs: list[int | None] = field(default_factory=list)
     parallel_citation: str = ""
+    indexed_citation: str = ""
 
 
 @dataclass
