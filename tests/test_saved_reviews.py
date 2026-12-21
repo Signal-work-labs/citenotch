@@ -87,3 +87,32 @@ def test_corpus_snapshot_survives_save_reopen_and_account_export(site):
     exported = json.loads(site.call("/saved-reviews/export", cookie=cookie)[1])[0]
     assert exported["report"]["corpus_sha256"] == corpus_id
     assert exported["baseline"] == baseline
+
+
+def test_rename_is_private_versioned_and_keeps_saved_content(site):
+    owner = site.sign_in("junior@firm.in")
+    other = site.sign_in("boss@firm.in")
+    snapshot, proof = checked(site, owner)
+    annotation = {"target": "finding", "index": 0, "decision": "unresolved", "note": "Fictional note"}
+    status, body, _ = post(site, "/saved-reviews", {
+        "title": "Before rename", "snapshot": snapshot, "proof": proof, "reviews": [annotation],
+        "baseline": {"hash": "a" * 64, "entries": []},
+    }, owner)
+    assert status == 200
+    saved = json.loads(body)
+    path = "/saved-reviews/" + saved["id"]
+    rename = path + "/rename"
+    before = json.loads(site.call(path + "/data", cookie=owner)[1])
+    form = {"title": '  After "<rename>"  ', "version": str(saved["version"])}
+    assert site.call(rename, form)[0] == 401
+    assert site.call(rename, form, other)[0] == 404
+    assert site.call(rename, form, owner, **{"Sec-Fetch-Site": "cross-site"})[0] == 403
+    for title in (" ", "a" * 121):
+        assert site.call(rename, {**form, "title": title}, owner)[0] == 400
+    assert site.call(rename, form, owner)[0] == 303
+    assert site.call(rename, form, owner)[0] == 400
+    assert post(site, "/saved-reviews", {**saved, "reviews": []}, owner)[0] == 400
+    after = json.loads(site.call(path + "/data", cookie=owner)[1])
+    assert after == {**before, "title": 'After "<rename>"', "version": saved["version"] + 1}
+    assert "No saved reviews match" in site.call("/saved-reviews?q=Before+rename", cookie=owner)[1]
+    assert "After &quot;&lt;rename&gt;&quot;" in site.call("/saved-reviews?q=After", cookie=owner)[1]

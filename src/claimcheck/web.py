@@ -170,7 +170,7 @@ def home_page(user: User, cases: int, synthetic: int = 0, *, saved: str = "", sa
 </div>""", user, script=True, heading="Check citations in a brief")
 
 
-def saved_reviews_page(user: User, rows: list, query: str) -> str:
+def saved_reviews_page(user: User, rows: list, query: str, error: str = "") -> str:
     results = []
     for row in rows:
         title = escape(row["title"])
@@ -180,6 +180,12 @@ def saved_reviews_page(user: User, rows: list, query: str) -> str:
         results.append(
             f'<li><a href="/saved-reviews/{review_id}"><strong>{title}</strong></a>'
             f'<p class="hint">Updated {escape(row["updated"])} UTC · {status}</p>'
+            '<details><summary>Rename review</summary>'
+            f'<form method="post" action="/saved-reviews/{review_id}/rename">'
+            f'<label for="title-{review_id}">Review title</label>'
+            f'<input id="title-{review_id}" name="title" required maxlength="120" value="{title}">'
+            f'<input type="hidden" name="version" value="{row["version"]}">'
+            '<button type="submit">Save title</button></form></details>'
             '<details><summary>Delete review</summary>'
             f'<form method="post" action="/saved-reviews/{review_id}/delete">'
             '<button type="submit">Delete permanently</button></form></details></li>'
@@ -187,7 +193,9 @@ def saved_reviews_page(user: User, rows: list, query: str) -> str:
     listing = f'<ul class="saved-list">{"".join(results)}</ul>' if results else (
         '<p>No saved reviews match your search.</p>' if query else '<p>No saved reviews yet. Save a report after checking a brief.</p>'
     )
+    notice = f'<p role="alert">{escape(error)}</p>' if error else ""
     return page("Saved reviews", f"""
+{notice}
 <p>Your saved reports are private to your account. They can contain excerpts and reviewer notes.</p>
 <form method="get" action="/saved-reviews">
 <label for="review-query">Search by title</label>
@@ -746,6 +754,11 @@ def make_server(
             action = {"/signup": self.signup if mailer else None, "/login": self.login, "/set-password": self.set_password, "/logout": self.logout, "/account": self.account}.get(path)
             if path == "/admin" and user.admin:
                 action = self.admin
+            rename_match = re.fullmatch(r"/saved-reviews/([0-9a-f]{32})/rename", path)
+            if rename_match:
+                review_id = rename_match[1]
+                def action(user: User, form: dict) -> None:
+                    self.rename_review(user, review_id, form)
             if path == "/saved-reviews/delete-all":
                 action = self.delete_reviews
             if action is None:
@@ -775,6 +788,15 @@ def make_server(
             except KeyError:
                 return self.reply(404, "Saved review not found.")
             self.reply(200, json.dumps(saved), "application/json")
+
+        def rename_review(self, user: User, review_id: str, form: dict) -> None:
+            try:
+                saved_reviews.rename(user.id, review_id, form.get("title", ""), form.get("version", ""))
+            except KeyError:
+                return self.reply(404, "Saved review not found.")
+            except SaveError as error:
+                return self.html(saved_reviews_page(user, saved_reviews.list(user.id), "", str(error)), 400)
+            self.go("/saved-reviews")
 
         def delete_reviews(self, user: User, form: dict) -> None:
             if form.get("confirm") != "yes":
