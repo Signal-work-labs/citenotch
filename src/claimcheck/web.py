@@ -484,6 +484,7 @@ def render_html(report: Report, *, interactive: bool = False, pdf: PDFBrief | No
         '<div class="report-actions"><button type="button" id="open-save">Save review</button><button type="button" id="export-text">Download review</button>'
         '<details class="report-options"><summary>More actions</summary><div>'
         '<button type="button" id="pin-baseline">Use as baseline</button>'
+        '<button type="button" id="export-handoff">Download reviewer handoff</button>'
         '<button type="button" id="export">Download JSON</button></div></details></div>'
         if interactive else ""
     )

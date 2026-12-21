@@ -669,6 +669,57 @@ function readableReport(report) {
   return lines.join('\n') + '\n';
 }
 
+
+function reviewerHandoff(report) {
+  const reviews = new Map(report.reviews.map(review => [review.target + '-' + review.index, review.decision]));
+  const statusLabels = {
+    verified: 'Verified by CiteNotch', citation_exists: 'Citation only', not_found: 'Not in this corpus',
+    citation_mismatch: 'Citation mismatch', quote_mismatch: 'Quote mismatch',
+    proposition_unsupported: 'Claim unsupported', needs_review: 'Needs manual review',
+    unchecked: 'Not checked'
+  };
+  const lines = [
+    'CiteNotch reviewer handoff',
+    'Work list only. This is not filing clearance or legal advice.',
+    'Citation and reference identifiers may be confidential. Review before sharing.',
+    'Use with the same revision. Brief passages and reviewer notes are not included.',
+    ''
+  ];
+  function label(value) {
+    return String(value || 'Reference').replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]+/g, ' ')
+      .replace(/\s+/g, ' ').trim().slice(0, 240);
+  }
+  const outstanding = [];
+  function addRow(target, index, identifier, status, pages) {
+    const decision = reviews.get(target + '-' + index);
+    if (decision === 'confirmed' || decision === 'corrected' || (status === 'verified' && decision !== 'unresolved')) return;
+    const [first, last] = pages || [];
+    const page = Number.isInteger(first) && Number.isInteger(last)
+      ? ' · PDF ' + (first === last ? 'page ' + first : 'pages ' + first + '–' + last) : '';
+    outstanding.push('- ' + (target === 'finding' ? 'Finding ' : 'Unchecked reference ') + (index + 1) +
+      ': ' + label(identifier) + page + ' · ' + (statusLabels[status] || 'Check manually') +
+      ' · ' + (decision === 'unresolved' ? 'Marked unresolved' : 'No decision'));
+  }
+  report.findings.forEach((item, index) => addRow('finding', index, item.claim.citation.raw, item.status, item.pdf_pages));
+  report.unchecked.forEach((item, index) => addRow('unchecked', index, item, 'unchecked'));
+  lines.push('Outstanding items (' + outstanding.length + ')', ...(outstanding.length ? outstanding :
+    ['No outstanding entries in the current results. This does not rule out missing citations.']));
+  const missing = report.comparison?.groups?.missing || [];
+  if (missing.length) {
+    lines.push('', 'Not detected in this revision (' + missing.length + ')',
+      'Check the revised brief. These items may have been edited, removed, or missed; they are not confirmed fixes.',
+      ...missing.map(row => '- ' + label(row.label) + ' · Previously: ' + (statusLabels[row.before] || 'Check manually')));
+  }
+  const unreadable = (report.pdf?.unreadable_pages || []).filter(Number.isInteger);
+  const warnings = report.coverage_warnings?.length || 0;
+  if (unreadable.length || warnings) {
+    lines.push('', 'Coverage to check separately');
+    if (unreadable.length) lines.push('- No text extracted on PDF pages: ' + unreadable.join(', ') + '.');
+    if (warnings) lines.push('- See the full report for ' + warnings + ' coverage notice' + (warnings === 1 ? '' : 's') + '.');
+  }
+  return lines.join('\n') + '\n';
+}
+
 function updateSaveButton() {
   out.querySelector('#open-save').textContent = savedReview ? 'Update saved review' : 'Save review';
 }
@@ -775,7 +826,8 @@ out.addEventListener('click', event => {
     document.getElementById('remove-baseline').focus();
     return;
   }
-  const format = {'export': 'json', 'export-text': 'txt'}[event.target.id];
+  const handoff = event.target.id === 'export-handoff';
+  const format = {'export': 'json', 'export-text': 'txt', 'export-handoff': 'txt'}[event.target.id];
   if (!format || !exportData) return;
   const menu = event.target.closest('.report-options');
   if (menu) {
@@ -783,14 +835,14 @@ out.addEventListener('click', event => {
     menu.querySelector('summary').focus();
   }
   const report = reviewedReport();
-  const body = format === 'json' ? JSON.stringify(report, null, 2) + '\n' : readableReport(report);
+  const body = format === 'json' ? JSON.stringify(report, null, 2) + '\n' : handoff ? reviewerHandoff(report) : readableReport(report);
   const type = format === 'json' ? 'application/json' : 'text/plain;charset=utf-8';
   const url = URL.createObjectURL(new Blob([body], {type}));
   const link = document.createElement('a');
   link.href = url;
-  link.download = 'citenotch-' + report.doc_sha256.slice(0, 12) + '.' + format;
+  link.download = handoff ? 'citenotch-reviewer-handoff.txt' : 'citenotch-' + report.doc_sha256.slice(0, 12) + '.' + format;
   link.click();
-  setReviewDirty(false);
+  if (!handoff) setReviewDirty(false);
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
 

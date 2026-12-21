@@ -411,3 +411,13 @@ def test_worker_timeout_reports_generic_error(monkeypatch):
     monkeypatch.setattr(web.subprocess, "run", timeout)
     with pytest.raises(BadInput, match="exceeded its limits"):
         web._parse_upload(docx("A sample brief"))
+
+
+def test_reviewer_handoff_is_offered_alongside_full_exports(site):
+    cookie = site.sign_in("junior@firm.in")
+    code, body, _ = site.call("/check", b"Orchid v. Pine, 2025 INSC 9998.", cookie=cookie, Accept="application/json")
+    assert code == 200
+    html = json.loads(body)["html"]
+    assert 'id="export-handoff">Download reviewer handoff' in html
+    assert 'id="export-text">Download review' in html
+    assert 'id="export">Download JSON' in html
