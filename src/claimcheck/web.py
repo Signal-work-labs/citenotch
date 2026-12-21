@@ -512,9 +512,12 @@ def render_html(report: Report, *, interactive: bool = False, pdf: PDFBrief | No
         selected = " selected" if focus_attention else ""
         shown = attention if focus_attention else total
         out.append(
+            f'<p class="hint" id="review-progress" role="status">'
+            f'{attention:,} item{"s" if attention != 1 else ""} left for human review. Decisions do not change automated findings.</p>'
             '<div class="filters"><label for="report-filter">Show</label>'
             '<select id="report-filter"><option value="all">All results</option>'
             f'<option value="attention"{selected}>Needs attention</option>'
+            '<option value="remaining">Remaining review</option>'
             '<option value="flag">Flagged</option><option value="review">Inconclusive</option>'
             '<option value="unchecked">Not checked</option><option value="ok">Verified</option></select>'
             f'<span class="hint" id="filter-status" role="status">{shown:,} of {total:,} shown</span></div>'

@@ -471,6 +471,7 @@ function confirmDiscard() {
 
 function showReview() {
   if (!exportData) return;
+  updateReviewProgress();
   intake.hidden = true;
   review.hidden = false;
   title.textContent = 'Review a brief';
@@ -583,22 +584,40 @@ form.addEventListener('reset', event => {
   });
 });
 
-out.addEventListener('change', event => {
-  if (event.target.id !== 'report-filter') return;
-  const filter = event.target.value;
-  let visible = 0;
+function reviewPending(category, decision) {
+  return decision === 'unresolved' || (category !== 'ok' && !['confirmed', 'corrected'].includes(decision));
+}
+
+function updateReviewProgress(changedRow) {
+  const filter = out.querySelector('#report-filter');
+  if (!filter) return;
+  let visible = 0, pending = 0;
   const rows = out.querySelectorAll('[data-finding]');
   for (const row of rows) {
     const category = row.dataset.finding;
-    row.hidden = filter === 'attention' ? category === 'ok' : filter !== 'all' && category !== filter;
+    const isPending = reviewPending(category, row.querySelector('[data-decision]').value);
+    pending += Number(isPending);
+    row.hidden = filter.value === 'remaining' ? !isPending
+      : filter.value === 'attention' ? category === 'ok' : filter.value !== 'all' && category !== filter.value;
     visible += Number(!row.hidden);
   }
-  out.querySelector('#filter-status').textContent =
-    visible ? number.format(visible) + ' of ' + number.format(rows.length) + ' shown'
+  const progress = out.querySelector('#review-progress');
+  const pendingText = number.format(pending) + (pending === 1 ? ' item left' : ' items left') +
+    ' for human review. Decisions do not change automated findings.';
+  if (progress.textContent !== pendingText) progress.textContent = pendingText;
+  const status = out.querySelector('#filter-status');
+  const shownText = visible ? number.format(visible) + ' of ' + number.format(rows.length) + ' shown'
+    : filter.value === 'remaining' ? 'No items left in this review queue. Check any coverage warnings separately.'
       : 'No results match this filter.';
+  if (status.textContent !== shownText) status.textContent = shownText;
+  if (changedRow?.hidden) filter.focus();
+}
+
+out.addEventListener('change', event => {
+  if (event.target.id === 'report-filter') updateReviewProgress();
 });
 
-function reviewEdited(event) {
+function reviewEdited(event, restoring = false) {
   const entry = event.target.closest('.review-entry');
   if (!entry) return;
   const decision = entry.querySelector('[data-decision]').value;
@@ -607,7 +626,10 @@ function reviewEdited(event) {
   const label = entry.querySelector('[data-decision]').selectedOptions[0].textContent;
   entry.querySelector('summary').textContent = decision ? 'Review: ' + label
     : note ? 'Review: Note added' : 'Record review';
-  setReviewDirty(true);
+  if (!restoring) {
+    setReviewDirty(true);
+    if (event.target.matches('[data-decision]')) updateReviewProgress(entry.closest('[data-finding]'));
+  }
 }
 
 out.addEventListener('input', reviewEdited);
@@ -693,7 +715,7 @@ async function reopenReview(id) {
       const field = entry.querySelector('[data-decision]');
       field.value = review.decision;
       entry.querySelector('[data-review-note]').value = review.note;
-      reviewEdited({target: field});
+      reviewEdited({target: field}, true);
     }
     setReviewDirty(false);
     baseline = result.baseline || undefined;
