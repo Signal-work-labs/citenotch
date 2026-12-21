@@ -63,3 +63,25 @@ jobs:
           # package and pip bootstrap tooling. Audit this exact list without re-resolving.
           "$RUNNER_TEMP/citenotch-web/bin/python" -m pip freeze --exclude-editable > "$RUNNER_TEMP/citenotch-runtime.txt"
           "$RUNNER_TEMP/citenotch-audit/bin/pip-audit" --strict --no-deps --disable-pip -r "$RUNNER_TEMP/citenotch-runtime.txt"
+
+  reviewer-browser-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Install test and browser dependencies
+        run: |
+          node --version
+          python -m pip install -e ".[dev]"
+          browser_tools="$RUNNER_TEMP/citenotch-browser"
+          npm install --prefix "$browser_tools" --no-save playwright@1.64.1
+          "$browser_tools/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Run the fictional saved-review browser smoke
+        run: |
+          unset CITENOTCH_CHROMIUM_CHANNEL
+          NODE_PATH="$RUNNER_TEMP/citenotch-browser/node_modules" python -m pytest -q tests/browser_smoke.py
