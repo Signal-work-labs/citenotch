@@ -63,7 +63,7 @@ def parse_metadata(raw_html: str) -> dict | None:
     return meta
 
 
-def clean_judgment(pages: list[str]) -> str | None:
+def clean_judgment(pages: list[str], *, start_pattern: re.Pattern[str] = _START) -> str | None:
     """The Court's own text as blank-line separated paragraphs, or None if the headnote boundary is not found."""
     pages, notes = [p.partition("\f")[0] for p in pages], [p.partition("\f")[2] for p in pages]
     edge = [[ln.strip() for ln in p.splitlines() if ln.strip()] for p in pages]
@@ -77,7 +77,7 @@ def clean_judgment(pages: list[str]) -> str | None:
             if not ((i < 14 or i >= last) and (_HEADER.match(ln) or (seen[ln] >= 3 and len(ln) < 90)))
         ]
     text = "\n".join(kept)
-    start = _START.search(text)
+    start = start_pattern.search(text)
     if not start:
         return None
     body = text[start.end():]
@@ -93,7 +93,7 @@ def clean_judgment(pages: list[str]) -> str | None:
         paras[-1].append(ln)
     out = [" ".join(p) for p in paras if p]
     # Small text goes last, and only from pages after the marker's: before it, small text is headnotes.
-    first = next((i for i, p in enumerate(pages) if _START.search(p)), len(pages))
+    first = next((i for i, p in enumerate(pages) if start_pattern.search(p)), len(pages))
     for note in notes[first + 1 :]:
         out += [" ".join(block.split()) for block in re.split(r"\n\s*\n", _END.split(note)[0]) if block.strip()]
     return "\n\n".join(out)

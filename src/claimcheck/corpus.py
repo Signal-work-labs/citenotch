@@ -35,6 +35,7 @@ class Case:
     source: str = ""
     decision_date: str = ""
     published_names: dict[str, str] = field(default_factory=dict)  # reviewed name forms scoped to a citation key
+    archive_partition: int | None = None  # stored acquisition path; distinct from reporter and decision years
     _tokens: list[str] = field(default_factory=list, repr=False)
     _passages: list[str] | None = field(default=None, repr=False)
     _split: tuple[str, str] | None = field(default=None, repr=False)
@@ -83,10 +84,15 @@ class Case:
         archived = (not self.synthetic and self.source == ARCHIVE and self.court == "Supreme Court of India"
                     and len(parts) == 4 and all(re.fullmatch(r"[0-9]{1,6}", part) for part in parts)
                     and len(parts[0]) == 4 and 1950 <= int(parts[0]) <= 2100)
-        # Archive/reporter year and decision year need not agree.
-        pdf_url = f"{ARCHIVE}/data/pdf/year={parts[0]}/english/{self.id}_EN.pdf" if archived else ""
+        # Older archive partitions can contain the following reporter year as well.
+        reporter_year = int(parts[0]) if archived else None
+        partition = self.archive_partition if self.archive_partition is not None else reporter_year
+        if (reporter_year is None or type(partition) is not int or not 1950 <= partition <= 2100
+                or partition not in (reporter_year, reporter_year - 1)):
+            partition = None
+        pdf_url = f"{ARCHIVE}/data/pdf/year={partition}/english/{self.id}_EN.pdf" if partition is not None else ""
         edition = ("Fictional sample" if self.synthetic else
-                   "English SCR archive copy (Dattam Labs / eCourts)" if archived else "")
+                   "English SCR archive copy (Dattam Labs / eCourts)" if pdf_url else "")
         def display(key: str) -> str:
             if match := re.fullmatch(r"(\d{4}) insc (\d+)", key):
                 return f"{match[1]} INSC {match[2]}"
@@ -114,6 +120,8 @@ class Case:
             self.decision_date, edition, pdf_url, self.synthetic, locations,
             parallel_citation=display(matched_key) if matched_key in self.aliases and matched_key not in self.citations else "",
             indexed_citation=display(matched_key) if matched_key in self.citations else "",
+            archive_partition=partition if self.archive_partition is not None else None,
+            reporter_year=reporter_year if self.archive_partition is not None and partition is not None else None,
         )
 
     def clear_caches(self) -> None:
@@ -260,6 +268,7 @@ class Corpus:
                     source=d.get("source", ""),
                     decision_date=d.get("decision_date", ""),
                     published_names=d.get("published_names", {}),
+                    archive_partition=d.get("archive_partition"),
                 )
             )
         return cls(cases)
@@ -280,15 +289,18 @@ class Corpus:
             source = "source" if "source" in columns else "''"
             date = "decision_date" if "decision_date" in columns else "''"
             names = "published_names" if "published_names" in columns else "'{}'"
+            partition = "archive_partition" if "archive_partition" in columns else "NULL"
             rows = db.execute(
-                f"SELECT rowid, id, name, court, year, synthetic, citations, aliases, {source}, {date}, {names} FROM cases ORDER BY rowid"
+                f"SELECT rowid, id, name, court, year, synthetic, citations, aliases, {source}, {date}, {names}, {partition} "
+                "FROM cases ORDER BY rowid"
             ).fetchall()
         except sqlite3.DatabaseError as e:
             db.close()
             raise ValueError(f"{path} is not a claimcheck corpus: {e}") from e
         corpus = cls([
             _StoredCase(db, r[0], id=r[1], name=r[2], court=r[3], year=r[4], synthetic=bool(r[5]),
-                        citations=json.loads(r[6]), aliases=json.loads(r[7]), source=r[8], decision_date=r[9], published_names=json.loads(r[10]))
+                        citations=json.loads(r[6]), aliases=json.loads(r[7]), source=r[8], decision_date=r[9],
+                        published_names=json.loads(r[10]), archive_partition=r[11])
             for r in rows
         ])
         corpus._db = db
@@ -301,13 +313,14 @@ class Corpus:
         db = sqlite3.connect(part)
         with db:
             db.execute("CREATE TABLE cases (id TEXT, name TEXT, court TEXT, year INTEGER, synthetic INTEGER, "
-                       "citations TEXT, aliases TEXT, text TEXT, source TEXT, decision_date TEXT, published_names TEXT)")
+                       "citations TEXT, aliases TEXT, text TEXT, source TEXT, decision_date TEXT, published_names TEXT, "
+                       "archive_partition INTEGER)")
             db.execute("CREATE VIRTUAL TABLE terms USING fts5(text, content='', detail=none, columnsize=0)")
             for n, c in enumerate(self.cases, start=1):
-                db.execute("INSERT INTO cases (rowid, id, name, court, year, synthetic, citations, aliases, text, source, decision_date, published_names) "
-                           "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                db.execute("INSERT INTO cases (rowid, id, name, court, year, synthetic, citations, aliases, text, source, "
+                           "decision_date, published_names, archive_partition) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                            (n, c.id, c.name, c.court, c.year, int(c.synthetic), json.dumps(c.citations), json.dumps(c.aliases), c.text,
-                            c.source, c.decision_date, json.dumps(c.published_names)))
+                            c.source, c.decision_date, json.dumps(c.published_names), c.archive_partition))
                 db.execute("INSERT INTO terms (rowid, text) VALUES (?, ?)", (n, " ".join(words(c.text))))
                 c.clear_caches()
         db.close()
@@ -366,6 +379,8 @@ class Corpus:
                 case.id, case.name, case.court, case.year, case.synthetic, case.citations, case.aliases,
                 case.source, case.decision_date, case.published_names, hashlib.sha256(text.encode("utf-8")).hexdigest(),
             )
+            if case.archive_partition is not None:
+                record += (case.archive_partition,)  # keep legacy-only corpus identities unchanged
             digest.update(json.dumps(record, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
             digest.update(b"\n")
         return digest.hexdigest()
