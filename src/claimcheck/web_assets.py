@@ -305,6 +305,7 @@ let pdfUrl;
 let reviewDirty = false;
 let baseline;
 let comparison;
+let lastPendingRow;
 
 const changeLabels = {
   persistent: 'Still flagged', added: 'New issues', missing: 'Not detected in this revision', improved: 'Now verified by CiteNotch'
@@ -540,6 +541,7 @@ viewReport.addEventListener('click', showReview);
 function clearReport() {
   setReviewDirty(false);
   out.replaceChildren();
+  lastPendingRow = undefined;
   exportData = undefined;
   snapshot = undefined;
   proof = undefined;
@@ -646,6 +648,9 @@ function updateReviewProgress(changedRow) {
       : filter.value === 'attention' ? category === 'ok' : filter.value !== 'all' && category !== filter.value;
     visible += Number(!row.hidden);
   }
+  const next = out.querySelector('#next-pending');
+  next.hidden = false;
+  next.disabled = pending === 0;
   const progress = out.querySelector('#review-progress');
   const pendingText = number.format(pending) + (pending === 1 ? ' item left' : ' items left') +
     ' for human review. Decisions do not change automated findings.';
@@ -661,6 +666,25 @@ function updateReviewProgress(changedRow) {
 out.addEventListener('change', event => {
   if (event.target.id === 'report-filter') updateReviewProgress();
 });
+
+out.addEventListener('click', event => {
+  if (event.target.id !== 'next-pending') return;
+  const rows = [...out.querySelectorAll('[data-finding]')];
+  const last = rows.indexOf(lastPendingRow);
+  const ordered = [...rows.slice(last + 1), ...rows.slice(0, last + 1)];
+  const row = ordered.find(item => reviewPending(item.dataset.finding, item.querySelector('[data-decision]').value));
+  if (!row) return;
+  lastPendingRow = row;
+  const filter = out.querySelector('#report-filter');
+  if (filter.value !== 'remaining') {
+    filter.value = 'remaining';
+    updateReviewProgress();
+  }
+  const entry = row.querySelector('.review-entry');
+  entry.open = true;
+  entry.querySelector('summary').focus();
+});
+
 
 function reviewEdited(event, restoring = false) {
   const entry = event.target.closest('.review-entry');

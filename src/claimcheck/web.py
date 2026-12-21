@@ -521,6 +521,7 @@ def render_html(report: Report, *, interactive: bool = False, pdf: PDFBrief | No
             '<option value="remaining">Remaining review</option>'
             '<option value="flag">Flagged</option><option value="review">Inconclusive</option>'
             '<option value="unchecked">Not checked</option><option value="ok">Verified</option></select>'
+            '<button id="next-pending" type="button" hidden>Next pending item</button>'
             f'<span class="hint" id="filter-status" role="status">{shown:,} of {total:,} shown</span></div>'
         )
     ranked = sorted(enumerate(report.findings), key=lambda item: -SEVERITY[item[1].status])
