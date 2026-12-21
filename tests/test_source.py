@@ -64,7 +64,8 @@ def test_database_preserves_provenance_and_reads_legacy_index(tmp_path):
     c = case()
     Corpus([c]).write_db(current)
     report = Verifier(Corpus.from_db(current)).check_text(BRIEF)
-    assert report.findings[0].to_dict()["source"] == c.judgment_source([PASSAGE], matched_key="2024 insc 5").__dict__
+    expected = vars(c.judgment_source([PASSAGE], matched_key="2024 insc 5"))
+    assert report.findings[0].to_dict()["source"] == {k: v for k, v in expected.items() if v is not None}
     legacy = tmp_path / "legacy.db"
     with sqlite3.connect(legacy) as con:
         con.execute("CREATE TABLE cases (id, name, court, year, synthetic, citations, aliases, text)")

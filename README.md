@@ -43,6 +43,28 @@ Source: [Indian Supreme Court Judgments](https://registry.opendata.aws/indian-su
 eCourts, CC-BY-4.0; changes: text extracted, headnotes and page headers removed. Judgments whose headnotes cannot be
 separated are skipped. Separate and dissenting opinions are not told apart from the majority.
 
+## Historical SCR pilot (1950s)
+
+The opt-in importer stages English SCR archive files already downloaded to a local directory. It
+does not fetch files, mine aliases, change an existing index, or claim full coverage. An archive
+partition, the year printed in the SCR citation, and the judgment's decision year can differ.
+
+```sh
+python -m pip install -e ".[ingest]"
+PYTHONPATH=src python scripts/ingest_historical_scr.py \
+  --manifest /path/to/reviewed-source-manifest.json \
+  --assets /path/to/official-archive-pairs --out /path/to/new-audit-folder
+```
+
+Each manifest row has `id`, `archive_partition`, `pdf_sha256`, and `metadata_sha256`. For example,
+an ID starting with `1954_` obtained in partition 1953 uses files `1953/<id>.pdf` and `1953/<id>.json`.
+The output contains an acceptance/withhold audit and a `records/` directory; treat it as a separate
+candidate. Record credit to Dattam Labs/eCourts, CC BY 4.0, and verify an incremental index against
+a frozen citation probe set before release. Identical cross-partition copies may be deduplicated;
+conflicting source copies or citation owners are withheld. Exact SCR identity, decision date and a
+safe judgment boundary are required. Scanned pages or ambiguous multi-opinion boundaries remain
+unavailable for verification; do not fall back to indexing headnotes.
+
 ## Web page
 
 ```bash

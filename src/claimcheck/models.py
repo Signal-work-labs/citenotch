@@ -89,6 +89,8 @@ class JudgmentSource:
     evidence_paragraphs: list[int | None] = field(default_factory=list)
     parallel_citation: str = ""
     indexed_citation: str = ""
+    archive_partition: int | None = None
+    reporter_year: int | None = None
 
 
 @dataclass
@@ -111,6 +113,10 @@ class Finding:
             del d["citation_candidates"]
         if self.source is None:
             del d["source"]
+        else:
+            for field_name in ("archive_partition", "reporter_year"):
+                if d["source"][field_name] is None:
+                    del d["source"][field_name]
         d["status"] = self.status.value
         return d
 
