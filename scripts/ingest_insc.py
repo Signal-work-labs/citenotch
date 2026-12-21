@@ -63,7 +63,7 @@ def parse_metadata(raw_html: str) -> dict | None:
     return meta
 
 
-def clean_judgment(pages: list[str]) -> str | None:
+def clean_judgment(pages: list[str], *, start_pattern: re.Pattern[str] = _START) -> str | None:
     """The Court's own text as blank-line separated paragraphs, or None if the headnote boundary is not found."""
     pages, notes = [p.partition("\f")[0] for p in pages], [p.partition("\f")[2] for p in pages]
     edge = [[ln.strip() for ln in p.splitlines() if ln.strip()] for p in pages]
@@ -77,7 +77,7 @@ def clean_judgment(pages: list[str]) -> str | None:
             if not ((i < 14 or i >= last) and (_HEADER.match(ln) or (seen[ln] >= 3 and len(ln) < 90)))
         ]
     text = "\n".join(kept)
-    start = _START.search(text)
+    start = start_pattern.search(text)
     if not start:
         return None
     body = text[start.end():]
@@ -93,7 +93,7 @@ def clean_judgment(pages: list[str]) -> str | None:
         paras[-1].append(ln)
     out = [" ".join(p) for p in paras if p]
     # Small text goes last, and only from pages after the marker's: before it, small text is headnotes.
-    first = next((i for i, p in enumerate(pages) if _START.search(p)), len(pages))
+    first = next((i for i, p in enumerate(pages) if start_pattern.search(p)), len(pages))
     for note in notes[first + 1 :]:
         out += [" ".join(block.split()) for block in re.split(r"\n\s*\n", _END.split(note)[0]) if block.strip()]
     return "\n\n".join(out)
@@ -188,6 +188,41 @@ def resolve_aliases(corpus: Corpus, mined: dict[str, tuple]) -> dict[str, dict[s
     return out
 
 
+# Narrow recovery for an observed British-spelling SCR delivery line. The
+# ordinary importer is unchanged and takes precedence over this fallback.
+_SCR_DELIVERY = re.compile(r"(?im)^the judgement of the court was delivered by[ \t]*$")
+_SCR_BYLINE = re.compile(r"[A-Z][A-Z .'-]{2,70},[ \t]*J\.[ \t]+1\.[ \t]+[A-Z]")
+_SCR_OUTCOME = re.compile(r"(?:(?:[A-Z]\.){1,4}[ \t]+)?Appeal (allowed|dismissed)\.")
+_SCR_FINAL = re.compile(r"(?s)^\d{1,3}\.[ \t]+We, therefore,.*?\b(allow|dismiss) the appeal\b.*\.$")
+
+
+def recover_scr_judgement(pages: list[str]) -> str | None:
+    visible = [page.partition("\f")[0] for page in pages]
+    hits = [(i, m) for i, page in enumerate(visible) for m in _SCR_DELIVERY.finditer(page)]
+    if len(hits) != 1 or any(_START.search(page) for page in visible):
+        return None
+    first, heading = hits[0]
+    if not _SCR_BYLINE.match(visible[first][heading.end():].lstrip()):
+        return None
+    # Work from the last main-text lines; never append the PDF's unpositioned
+    # small-font stream. Require two concordant signals for the disposition.
+    last = [line.strip() for line in visible[-1].splitlines() if line.strip()]
+    outcome = _SCR_OUTCOME.fullmatch(last[-1]) if last else None
+    if not outcome:
+        return None
+    final = next((i for i in range(len(last) - 2, -1, -1)
+                  if re.match(r"^\d{1,3}\.[ \t]", last[i])), None)
+    decision = _SCR_FINAL.fullmatch(" ".join(last[final:-1])) if final is not None else None
+    if not decision or decision[1] + "ed" != outcome[1]:
+        return None
+    if sum(bool(_SCR_OUTCOME.fullmatch(line.strip())) for page in visible[first:]
+           for line in page.splitlines()) != 1:
+        return None
+    # The reporter outcome corroborates the boundary but is not judicial text.
+    visible[-1] = visible[-1].rstrip().rsplit("\n", 1)[0]
+    return clean_judgment(visible, start_pattern=_SCR_DELIVERY)
+
+
 def build(job: tuple[str, bytes, str]) -> tuple[str, dict | None, str, tuple]:
     case_id, pdf, raw_html = job
     try:
@@ -200,6 +235,8 @@ def build(job: tuple[str, bytes, str]) -> tuple[str, dict | None, str, tuple]:
     if meta is None:
         return case_id, None, "no citation or date in metadata", mined
     text = clean_judgment(pages)
+    if text is None and 2010 <= meta["year"] <= 2019:
+        text = recover_scr_judgement(pages)
     if text is None:
         return case_id, None, "no judgment marker (headnotes cannot be separated)", mined
     if len(text.split()) < MIN_WORDS:

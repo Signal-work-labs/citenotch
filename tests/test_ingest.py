@@ -83,3 +83,16 @@ def test_aliases_confirm_but_never_accuse():
     assert v.check_text(claim + "Asha Rao v. Bharat Mills, (2024) 4 SCC 99.").worst is Status.VERIFIED
     assert v.check_text(claim + "Asha Rao v. Bharat Mills, (2024) 4 SCC 98.").worst is Status.NEEDS_REVIEW
     assert v.check_text(claim + "Fake Name v. Nobody, (2024) 4 SCC 99.").worst is Status.CITATION_MISMATCH
+
+
+def test_scr_recovery_requires_named_opening_and_concordant_final_outcome():
+    opening = "Headnote must not be quoted.\nThe Judgement of the Court was delivered by \nA. K. PATNAIK, J. 1. This is an appeal."
+    ending = "9. We, therefore, set aside the order and allow the appeal with no order as to costs.\nN.J. Appeal allowed."
+    recovered = ingest.recover_scr_judgement([opening, ending + "\fUnpositioned footnote"])
+    assert recovered and "This is an appeal" in recovered and recovered.endswith("allow the appeal with no order as to costs.")
+    assert "Headnote" not in recovered and "footnote" not in recovered
+    assert ingest.recover_scr_judgement([opening, opening, ending]) is None
+    assert ingest.recover_scr_judgement([opening, ending + "\nANOTHER CASE"]) is None
+    assert ingest.recover_scr_judgement([opening, ending.replace("Appeal allowed", "Appeal dismissed")]) is None
+    assert ingest.recover_scr_judgement([opening.replace("PATNAIK, J. 1.", "not a byline"), ending]) is None
+    assert ingest.recover_scr_judgement([opening, "Other incomplete text.\nN.J. Appeal allowed."]) is None
