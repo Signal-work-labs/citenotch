@@ -25,6 +25,17 @@ class SaveError(ValueError):
     pass
 
 
+def _review_title(value: object) -> str:
+    if not isinstance(value, str) or not 1 <= len(value.strip()) <= 120:
+        raise SaveError("Enter a review title of 1 to 120 characters.")
+    title = value.strip()
+    try:
+        title.encode()
+    except UnicodeError:
+        raise SaveError("Enter a valid review title.") from None
+    return title
+
+
 class SavedReviews:
     def __init__(self, path: Path):
         self.path = path
@@ -66,7 +77,7 @@ class SavedReviews:
     def list(self, owner: int, query: str = ""):
         with self.connection() as db:
             return db.execute(
-                "SELECT id, title, updated, unresolved FROM saved_reviews WHERE owner=? "
+                "SELECT id, title, updated, unresolved, version FROM saved_reviews WHERE owner=? "
                 "AND instr(lower(title), lower(?)) > 0 ORDER BY updated DESC, id DESC",
                 (owner, query),
             ).fetchall()
@@ -89,12 +100,23 @@ class SavedReviews:
                 return bool(db.execute("DELETE FROM saved_reviews WHERE owner=?", (owner,)).rowcount)
             return bool(db.execute("DELETE FROM saved_reviews WHERE owner=? AND id=?", (owner, review_id)).rowcount)
 
+    def rename(self, owner: int, review_id: str, title: str, version: str) -> None:
+        title = _review_title(title)
+        with self.connection(write=True) as db:
+            row = db.execute(
+                "SELECT version FROM saved_reviews WHERE owner=? AND id=?", (owner, review_id)
+            ).fetchone()
+            if row is None:
+                raise KeyError
+            if version != str(row["version"]):
+                raise SaveError("This review changed in another tab. Refresh the list before renaming.")
+            db.execute(
+                "UPDATE saved_reviews SET title=?, version=version+1, updated=CURRENT_TIMESTAMP WHERE owner=? AND id=?",
+                (title, owner, review_id),
+            )
+
     def save(self, owner: int, payload: dict) -> dict:
-        title = payload.get("title")
-        if not isinstance(title, str) or not 1 <= len(title.strip()) <= 120:
-            raise SaveError("Enter a review title of 1 to 120 characters.")
-        title = title.strip()
-        title.encode()
+        title = _review_title(payload.get("title"))
         review_id = payload.get("id")
         with self.connection(write=True) as db:
             if review_id is None:
