@@ -307,7 +307,7 @@ let baseline;
 let comparison;
 
 const changeLabels = {
-  improved: 'Now verified', added: 'New issues', persistent: 'Still flagged', missing: 'No longer detected'
+  persistent: 'Still flagged', added: 'New issues', missing: 'Not detected in this revision', improved: 'Now verified by CiteNotch'
 };
 
 function versionEntries(report) {
@@ -348,7 +348,7 @@ function compareVersions(previous, current) {
     const after = current[afterIndex];
     if (before.status === 'verified' && after.status === 'verified') return;
     const group = before.status === 'verified' ? 'added' : after.status === 'verified' ? 'improved' : 'persistent';
-    result[group].push({label: after.label, before: before.status, after: after.status});
+    result[group].push({label: after.label, before: before.status, after: after.status, current_index: afterIndex});
   }
 
   // Pair identical wording first. Repeated copies of the same finding are matched in document order.
@@ -375,15 +375,31 @@ function compareVersions(previous, current) {
   });
   current.forEach((entry, index) => {
     if (!afterMatched.has(index) && entry.status !== 'verified') {
-      result.added.push({label: entry.label, before: '', after: entry.status});
+      result.added.push({label: entry.label, before: '', after: entry.status, current_index: index});
     }
   });
   return result;
 }
 
 function describeChange(entry) {
-  return entry.label + ' (' + (entry.before || 'absent').replaceAll('_', ' ') +
-    ' → ' + (entry.after || 'absent').replaceAll('_', ' ') + ')';
+  return entry.label + ' (' + (entry.before || 'not detected').replaceAll('_', ' ') +
+    ' → ' + (entry.after || 'not detected').replaceAll('_', ' ') + ')';
+}
+
+function openComparisonReview(currentIndex) {
+  const count = exportData.findings.length;
+  const target = currentIndex < count ? 'finding' : 'unchecked';
+  const index = currentIndex < count ? currentIndex : currentIndex - count;
+  const review = out.querySelector('.review-entry[data-review-target="' + target +
+    '"][data-review-index="' + index + '"]');
+  if (!review) return;
+  if (review.closest('[data-finding]').hidden) {
+    const filter = out.querySelector('#report-filter');
+    filter.value = 'all';
+    filter.dispatchEvent(new Event('change', {bubbles: true}));
+  }
+  review.open = true;
+  review.querySelector('summary').focus();
 }
 
 function showComparison() {
@@ -412,10 +428,10 @@ function showComparison() {
     ...(corpusNotice ? {corpus_notice: corpusNotice} : {}),
   };
   const heading = document.createElement('h3');
-  heading.textContent = 'Changes since baseline';
+  heading.textContent = 'Review changes since baseline';
   const hint = document.createElement('p');
   hint.className = 'hint';
-  hint.textContent = 'An issue can disappear when a citation was edited, removed, or missed. Check the source before treating it as fixed.';
+  hint.textContent = 'Start with still flagged, new, and not detected. An item not detected may have been edited, removed, or missed; it is not a confirmed fix. Review decisions are not copied to the revised brief.';
   panel.append(heading);
   if (corpusNotice) {
     const notice = document.createElement('p');
@@ -432,10 +448,19 @@ function showComparison() {
     const summary = document.createElement('summary');
     summary.textContent = label + ' · ' + number.format(rows.length);
     if (rows.length) {
+      details.open = group !== 'improved';
       const list = document.createElement('ul');
       for (const row of rows) {
         const item = document.createElement('li');
         item.textContent = describeChange(row);
+        if (Number.isInteger(row.current_index)) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.textContent = 'Open review';
+          button.setAttribute('aria-label', 'Open review: ' + row.label);
+          button.addEventListener('click', () => openComparisonReview(row.current_index));
+          item.append(' ', button);
+        }
         list.append(item);
       }
       details.append(summary, list);
@@ -491,6 +516,7 @@ function confirmDiscard() {
 
 function showReview() {
   if (!exportData) return;
+  updateReviewProgress();
   intake.hidden = true;
   review.hidden = false;
   title.textContent = 'Review a brief';
@@ -603,22 +629,40 @@ form.addEventListener('reset', event => {
   });
 });
 
-out.addEventListener('change', event => {
-  if (event.target.id !== 'report-filter') return;
-  const filter = event.target.value;
-  let visible = 0;
+function reviewPending(category, decision) {
+  return decision === 'unresolved' || (category !== 'ok' && !['confirmed', 'corrected'].includes(decision));
+}
+
+function updateReviewProgress(changedRow) {
+  const filter = out.querySelector('#report-filter');
+  if (!filter) return;
+  let visible = 0, pending = 0;
   const rows = out.querySelectorAll('[data-finding]');
   for (const row of rows) {
     const category = row.dataset.finding;
-    row.hidden = filter === 'attention' ? category === 'ok' : filter !== 'all' && category !== filter;
+    const isPending = reviewPending(category, row.querySelector('[data-decision]').value);
+    pending += Number(isPending);
+    row.hidden = filter.value === 'remaining' ? !isPending
+      : filter.value === 'attention' ? category === 'ok' : filter.value !== 'all' && category !== filter.value;
     visible += Number(!row.hidden);
   }
-  out.querySelector('#filter-status').textContent =
-    visible ? number.format(visible) + ' of ' + number.format(rows.length) + ' shown'
+  const progress = out.querySelector('#review-progress');
+  const pendingText = number.format(pending) + (pending === 1 ? ' item left' : ' items left') +
+    ' for human review. Decisions do not change automated findings.';
+  if (progress.textContent !== pendingText) progress.textContent = pendingText;
+  const status = out.querySelector('#filter-status');
+  const shownText = visible ? number.format(visible) + ' of ' + number.format(rows.length) + ' shown'
+    : filter.value === 'remaining' ? 'No items left in this review queue. Check any coverage warnings separately.'
       : 'No results match this filter.';
+  if (status.textContent !== shownText) status.textContent = shownText;
+  if (changedRow?.hidden) filter.focus();
+}
+
+out.addEventListener('change', event => {
+  if (event.target.id === 'report-filter') updateReviewProgress();
 });
 
-function reviewEdited(event) {
+function reviewEdited(event, restoring = false) {
   const entry = event.target.closest('.review-entry');
   if (!entry) return;
   const decision = entry.querySelector('[data-decision]').value;
@@ -627,7 +671,10 @@ function reviewEdited(event) {
   const label = entry.querySelector('[data-decision]').selectedOptions[0].textContent;
   entry.querySelector('summary').textContent = decision ? 'Review: ' + label
     : note ? 'Review: Note added' : 'Record review';
-  setReviewDirty(true);
+  if (!restoring) {
+    setReviewDirty(true);
+    if (event.target.matches('[data-decision]')) updateReviewProgress(entry.closest('[data-finding]'));
+  }
 }
 
 out.addEventListener('input', reviewEdited);
@@ -694,6 +741,57 @@ function readableReport(report) {
   return lines.join('\n') + '\n';
 }
 
+
+function reviewerHandoff(report) {
+  const reviews = new Map(report.reviews.map(review => [review.target + '-' + review.index, review.decision]));
+  const statusLabels = {
+    verified: 'Verified by CiteNotch', citation_exists: 'Citation only', not_found: 'Not in this corpus',
+    citation_mismatch: 'Citation mismatch', quote_mismatch: 'Quote mismatch',
+    proposition_unsupported: 'Claim unsupported', needs_review: 'Needs manual review',
+    unchecked: 'Not checked'
+  };
+  const lines = [
+    'CiteNotch reviewer handoff',
+    'Work list only. This is not filing clearance or legal advice.',
+    'Citation and reference identifiers may be confidential. Review before sharing.',
+    'Use with the same revision. Brief passages and reviewer notes are not included.',
+    ''
+  ];
+  function label(value) {
+    return String(value || 'Reference').replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]+/g, ' ')
+      .replace(/\s+/g, ' ').trim().slice(0, 240);
+  }
+  const outstanding = [];
+  function addRow(target, index, identifier, status, pages) {
+    const decision = reviews.get(target + '-' + index);
+    if (decision === 'confirmed' || decision === 'corrected' || (status === 'verified' && decision !== 'unresolved')) return;
+    const [first, last] = pages || [];
+    const page = Number.isInteger(first) && Number.isInteger(last)
+      ? ' · PDF ' + (first === last ? 'page ' + first : 'pages ' + first + '–' + last) : '';
+    outstanding.push('- ' + (target === 'finding' ? 'Finding ' : 'Unchecked reference ') + (index + 1) +
+      ': ' + label(identifier) + page + ' · ' + (statusLabels[status] || 'Check manually') +
+      ' · ' + (decision === 'unresolved' ? 'Marked unresolved' : 'No decision'));
+  }
+  report.findings.forEach((item, index) => addRow('finding', index, item.claim.citation.raw, item.status, item.pdf_pages));
+  report.unchecked.forEach((item, index) => addRow('unchecked', index, item, 'unchecked'));
+  lines.push('Outstanding items (' + outstanding.length + ')', ...(outstanding.length ? outstanding :
+    ['No outstanding entries in the current results. This does not rule out missing citations.']));
+  const missing = report.comparison?.groups?.missing || [];
+  if (missing.length) {
+    lines.push('', 'Not detected in this revision (' + missing.length + ')',
+      'Check the revised brief. These items may have been edited, removed, or missed; they are not confirmed fixes.',
+      ...missing.map(row => '- ' + label(row.label) + ' · Previously: ' + (statusLabels[row.before] || 'Check manually')));
+  }
+  const unreadable = (report.pdf?.unreadable_pages || []).filter(Number.isInteger);
+  const warnings = report.coverage_warnings?.length || 0;
+  if (unreadable.length || warnings) {
+    lines.push('', 'Coverage to check separately');
+    if (unreadable.length) lines.push('- No text extracted on PDF pages: ' + unreadable.join(', ') + '.');
+    if (warnings) lines.push('- See the full report for ' + warnings + ' coverage notice' + (warnings === 1 ? '' : 's') + '.');
+  }
+  return lines.join('\n') + '\n';
+}
+
 function updateSaveButton() {
   out.querySelector('#open-save').textContent = savedReview ? 'Update saved review' : 'Save review';
 }
@@ -718,7 +816,7 @@ async function reopenReview(id) {
       const field = entry.querySelector('[data-decision]');
       field.value = review.decision;
       entry.querySelector('[data-review-note]').value = review.note;
-      reviewEdited({target: field});
+      reviewEdited({target: field}, true);
     }
     setReviewDirty(false);
     baseline = result.baseline || undefined;
@@ -802,7 +900,8 @@ out.addEventListener('click', event => {
     document.getElementById('remove-baseline').focus();
     return;
   }
-  const format = {'export': 'json', 'export-text': 'txt'}[event.target.id];
+  const handoff = event.target.id === 'export-handoff';
+  const format = {'export': 'json', 'export-text': 'txt', 'export-handoff': 'txt'}[event.target.id];
   if (!format || !exportData) return;
   const menu = event.target.closest('.report-options');
   if (menu) {
@@ -810,14 +909,14 @@ out.addEventListener('click', event => {
     menu.querySelector('summary').focus();
   }
   const report = reviewedReport();
-  const body = format === 'json' ? JSON.stringify(report, null, 2) + '\n' : readableReport(report);
+  const body = format === 'json' ? JSON.stringify(report, null, 2) + '\n' : handoff ? reviewerHandoff(report) : readableReport(report);
   const type = format === 'json' ? 'application/json' : 'text/plain;charset=utf-8';
   const url = URL.createObjectURL(new Blob([body], {type}));
   const link = document.createElement('a');
   link.href = url;
-  link.download = 'citenotch-' + report.doc_sha256.slice(0, 12) + '.' + format;
+  link.download = handoff ? 'citenotch-reviewer-handoff.txt' : 'citenotch-' + report.doc_sha256.slice(0, 12) + '.' + format;
   link.click();
-  setReviewDirty(false);
+  if (!handoff) setReviewDirty(false);
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
 
