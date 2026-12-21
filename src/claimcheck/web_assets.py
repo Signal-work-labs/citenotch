@@ -307,7 +307,7 @@ let baseline;
 let comparison;
 
 const changeLabels = {
-  improved: 'Now verified', added: 'New issues', persistent: 'Still flagged', missing: 'No longer detected'
+  persistent: 'Still flagged', added: 'New issues', missing: 'Not detected in this revision', improved: 'Now verified by CiteNotch'
 };
 
 function versionEntries(report) {
@@ -348,7 +348,7 @@ function compareVersions(previous, current) {
     const after = current[afterIndex];
     if (before.status === 'verified' && after.status === 'verified') return;
     const group = before.status === 'verified' ? 'added' : after.status === 'verified' ? 'improved' : 'persistent';
-    result[group].push({label: after.label, before: before.status, after: after.status});
+    result[group].push({label: after.label, before: before.status, after: after.status, current_index: afterIndex});
   }
 
   // Pair identical wording first. Repeated copies of the same finding are matched in document order.
@@ -375,15 +375,31 @@ function compareVersions(previous, current) {
   });
   current.forEach((entry, index) => {
     if (!afterMatched.has(index) && entry.status !== 'verified') {
-      result.added.push({label: entry.label, before: '', after: entry.status});
+      result.added.push({label: entry.label, before: '', after: entry.status, current_index: index});
     }
   });
   return result;
 }
 
 function describeChange(entry) {
-  return entry.label + ' (' + (entry.before || 'absent').replaceAll('_', ' ') +
-    ' → ' + (entry.after || 'absent').replaceAll('_', ' ') + ')';
+  return entry.label + ' (' + (entry.before || 'not detected').replaceAll('_', ' ') +
+    ' → ' + (entry.after || 'not detected').replaceAll('_', ' ') + ')';
+}
+
+function openComparisonReview(currentIndex) {
+  const count = exportData.findings.length;
+  const target = currentIndex < count ? 'finding' : 'unchecked';
+  const index = currentIndex < count ? currentIndex : currentIndex - count;
+  const review = out.querySelector('.review-entry[data-review-target="' + target +
+    '"][data-review-index="' + index + '"]');
+  if (!review) return;
+  if (review.closest('[data-finding]').hidden) {
+    const filter = out.querySelector('#report-filter');
+    filter.value = 'all';
+    filter.dispatchEvent(new Event('change', {bubbles: true}));
+  }
+  review.open = true;
+  review.querySelector('summary').focus();
 }
 
 function showComparison() {
@@ -401,10 +417,10 @@ function showComparison() {
   const groups = compareVersions(baseline.entries, versionEntries(exportData));
   comparison = {baseline_sha256: baseline.hash, groups};
   const heading = document.createElement('h3');
-  heading.textContent = 'Changes since baseline';
+  heading.textContent = 'Review changes since baseline';
   const hint = document.createElement('p');
   hint.className = 'hint';
-  hint.textContent = 'An issue can disappear when a citation was edited, removed, or missed. Check the source before treating it as fixed.';
+  hint.textContent = 'Start with still flagged, new, and not detected. An item not detected may have been edited, removed, or missed; it is not a confirmed fix. Review decisions are not copied to the revised brief.';
   panel.append(heading, hint);
   for (const [group, label] of Object.entries(changeLabels)) {
     const rows = groups[group];
@@ -412,10 +428,19 @@ function showComparison() {
     const summary = document.createElement('summary');
     summary.textContent = label + ' · ' + number.format(rows.length);
     if (rows.length) {
+      details.open = group !== 'improved';
       const list = document.createElement('ul');
       for (const row of rows) {
         const item = document.createElement('li');
         item.textContent = describeChange(row);
+        if (Number.isInteger(row.current_index)) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.textContent = 'Open review';
+          button.setAttribute('aria-label', 'Open review: ' + row.label);
+          button.addEventListener('click', () => openComparisonReview(row.current_index));
+          item.append(' ', button);
+        }
         list.append(item);
       }
       details.append(summary, list);
