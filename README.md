@@ -54,7 +54,7 @@ python -m claimcheck.web --corpus data/insc.db --accounts accounts/accounts.db -
 Paste a brief or choose a TXT, DOCX, or text-based PDF file. DOCX notes are included. PDF extraction runs locally and
 supports up to 200 pages per document. The report identifies pages with no extractable text and notes any repeated SCR page
 headers excluded from the check. A finding can open the uploaded
-PDF at the page containing its citation in a compatible browser viewer. Use an OCR copy for image-only PDFs.
+PDF at the page containing its citation in a compatible browser viewer. Unchecked references show every page where the parser detected them, even when repeated, without treating those references as verified. Use an OCR copy for image-only PDFs.
 The results show flagged findings first and can be filtered by status. Use **Remaining review** to find flagged or unchecked entries without a decision and anything marked Unresolved. Its count is reviewer progress, not a verdict: decisions do not change the automated findings, and coverage warnings remain separate. Open a finding to compare the brief excerpt and available
 corpus evidence. Verified quote segments can show the original wording when the match is unique. Extracted paragraph
 labels are not court pinpoints. For quotes with an ellipsis, the quoted parts must appear in order without overlapping.

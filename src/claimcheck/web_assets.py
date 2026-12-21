@@ -305,6 +305,7 @@ let pdfUrl;
 let reviewDirty = false;
 let baseline;
 let comparison;
+let lastPendingRow;
 
 const changeLabels = {
   persistent: 'Still flagged', added: 'New issues', missing: 'Not detected in this revision', improved: 'Now verified by CiteNotch'
@@ -540,6 +541,7 @@ viewReport.addEventListener('click', showReview);
 function clearReport() {
   setReviewDirty(false);
   out.replaceChildren();
+  lastPendingRow = undefined;
   exportData = undefined;
   snapshot = undefined;
   proof = undefined;
@@ -646,6 +648,11 @@ function updateReviewProgress(changedRow) {
       : filter.value === 'attention' ? category === 'ok' : filter.value !== 'all' && category !== filter.value;
     visible += Number(!row.hidden);
   }
+  const next = out.querySelector('#next-pending');
+  if (next) {
+    next.hidden = false;
+    next.disabled = pending === 0;
+  }
   const progress = out.querySelector('#review-progress');
   const pendingText = number.format(pending) + (pending === 1 ? ' item left' : ' items left') +
     ' for human review. Decisions do not change automated findings.';
@@ -661,6 +668,25 @@ function updateReviewProgress(changedRow) {
 out.addEventListener('change', event => {
   if (event.target.id === 'report-filter') updateReviewProgress();
 });
+
+out.addEventListener('click', event => {
+  if (event.target.id !== 'next-pending') return;
+  const rows = [...out.querySelectorAll('[data-finding]')];
+  const last = rows.indexOf(lastPendingRow);
+  const ordered = [...rows.slice(last + 1), ...rows.slice(0, last + 1)];
+  const row = ordered.find(item => reviewPending(item.dataset.finding, item.querySelector('[data-decision]').value));
+  if (!row) return;
+  lastPendingRow = row;
+  const filter = out.querySelector('#report-filter');
+  if (filter.value !== 'remaining') {
+    filter.value = 'remaining';
+    updateReviewProgress();
+  }
+  const entry = row.querySelector('.review-entry');
+  entry.open = true;
+  entry.querySelector('summary').focus();
+});
+
 
 function reviewEdited(event, restoring = false) {
   const entry = event.target.closest('.review-entry');
@@ -725,6 +751,8 @@ function readableReport(report) {
   });
   report.unchecked.forEach((reference, index) => {
     lines.push('', reference, 'Automated finding: unchecked reference');
+    const pages = report.pdf?.unchecked_pages?.[index];
+    if (pages?.length) lines.push('PDF ' + (pages.length === 1 ? 'page ' : 'pages ') + pages.join(', '));
     addReview('unchecked', index);
   });
   if (report.comparison) {
@@ -766,7 +794,10 @@ function reviewerHandoff(report) {
     const decision = reviews.get(target + '-' + index);
     if (decision === 'confirmed' || decision === 'corrected' || (status === 'verified' && decision !== 'unresolved')) return;
     const [first, last] = pages || [];
-    const page = Number.isInteger(first) && Number.isInteger(last)
+    const uncheckedPages = target === 'unchecked' ? (report.pdf?.unchecked_pages?.[index] || []).filter(Number.isInteger) : [];
+    const page = uncheckedPages.length
+      ? ' · PDF ' + (uncheckedPages.length === 1 ? 'page ' : 'pages ') + uncheckedPages.join(', ')
+      : Number.isInteger(first) && Number.isInteger(last)
       ? ' · PDF ' + (first === last ? 'page ' + first : 'pages ' + first + '–' + last) : '';
     outstanding.push('- ' + (target === 'finding' ? 'Finding ' : 'Unchecked reference ') + (index + 1) +
       ': ' + label(identifier) + page + ' · ' + (statusLabels[status] || 'Check manually') +
@@ -835,6 +866,7 @@ async function reopenReview(id) {
         updateReviewProgress();
         const entry = out.querySelector('[data-finding]:not([hidden]) .review-entry');
         if (entry) {
+          lastPendingRow = entry.closest('[data-finding]');
           entry.open = true;
           entry.querySelector('summary').focus();
         } else {

@@ -170,7 +170,7 @@ def home_page(user: User, cases: int, synthetic: int = 0, *, saved: str = "", sa
 </div>""", user, script=True, heading="Check citations in a brief")
 
 
-def saved_reviews_page(user: User, rows: list, query: str) -> str:
+def saved_reviews_page(user: User, rows: list, query: str, error: str = "") -> str:
     results = []
     for row in rows:
         title = escape(row["title"])
@@ -182,6 +182,12 @@ def saved_reviews_page(user: User, rows: list, query: str) -> str:
             f'<li><a href="/saved-reviews/{review_id}"><strong>{title}</strong></a>'
             f'<p class="hint">Updated {escape(row["updated"])} UTC · {status}</p>'
             f'{resume}'
+            '<details><summary>Rename review</summary>'
+            f'<form method="post" action="/saved-reviews/{review_id}/rename">'
+            f'<label for="title-{review_id}">Review title</label>'
+            f'<input id="title-{review_id}" name="title" required maxlength="120" value="{title}">'
+            f'<input type="hidden" name="version" value="{row["version"]}">'
+            '<button type="submit">Save title</button></form></details>'
             '<details><summary>Delete review</summary>'
             f'<form method="post" action="/saved-reviews/{review_id}/delete">'
             '<button type="submit">Delete permanently</button></form></details></li>'
@@ -189,7 +195,9 @@ def saved_reviews_page(user: User, rows: list, query: str) -> str:
     listing = f'<ul class="saved-list">{"".join(results)}</ul>' if results else (
         '<p>No saved reviews match your search.</p>' if query else '<p>No saved reviews yet. Save a report after checking a brief.</p>'
     )
+    notice = f'<p role="alert">{escape(error)}</p>' if error else ""
     return page("Saved reviews", f"""
+{notice}
 <p>Your saved reports are private to your account. They can contain excerpts and reviewer notes.</p>
 <form method="get" action="/saved-reviews">
 <label for="review-query">Search by title</label>
@@ -467,6 +475,14 @@ def _review_fields(target: str, index: int) -> str:
     )
 
 
+def _reference_pdf_pages(report: Report, reference: str, pdf: PDFBrief | None) -> list[int]:
+    if pdf is None:
+        return []
+    unreadable = set(pdf.unreadable_pages)
+    return sorted({page for start, end in report.unchecked_spans.get(reference, ())
+                   for page in range(pdf.page(start), pdf.page(end - 1) + 1) if page not in unreadable})
+
+
 def render_html(report: Report, *, interactive: bool = False, pdf: PDFBrief | None = None) -> str:
     checked = len(report.findings)
     verified = report.counts.get(Status.VERIFIED.value, 0)
@@ -523,6 +539,7 @@ def render_html(report: Report, *, interactive: bool = False, pdf: PDFBrief | No
             '<option value="remaining">Remaining review</option>'
             '<option value="flag">Flagged</option><option value="review">Inconclusive</option>'
             '<option value="unchecked">Not checked</option><option value="ok">Verified</option></select>'
+            '<button id="next-pending" type="button" hidden>Next pending item</button>'
             f'<span class="hint" id="filter-status" role="status">{shown:,} of {total:,} shown</span></div>'
         )
     ranked = sorted(enumerate(report.findings), key=lambda item: -SEVERITY[item[1].status])
@@ -557,10 +574,14 @@ def render_html(report: Report, *, interactive: bool = False, pdf: PDFBrief | No
         out.append("</article>")
     references = []
     for index, reference in enumerate(report.unchecked):
+        location = "".join(
+            f'<span class="pdf-location" data-pdf-page="{page}">PDF page {page}</span>'
+            for page in _reference_pdf_pages(report, reference, pdf)
+        )
         references.append(
             f'<article class="finding review" data-finding="unchecked" aria-labelledby="reference-title-{index}">'
             f'<header class="finding-header"><h3 id="reference-title-{index}">{escape(reference)}</h3>'
-            '<div class="finding-meta"><span class="badge">Not checked</span></div></header>'
+            f'<div class="finding-meta"><span class="badge">Not checked</span>{location}</div></header>'
             f'<p class="finding-reason">{escape(_unchecked_reason(reference))}</p>'
             + (_review_fields("unchecked", index) if interactive else "") + "</article>"
         )
@@ -735,6 +756,11 @@ def make_server(
             action = {"/signup": self.signup if mailer else None, "/login": self.login, "/set-password": self.set_password, "/logout": self.logout, "/account": self.account}.get(path)
             if path == "/admin" and user.admin:
                 action = self.admin
+            rename_match = re.fullmatch(r"/saved-reviews/([0-9a-f]{32})/rename", path)
+            if rename_match:
+                review_id = rename_match[1]
+                def action(user: User, form: dict) -> None:
+                    self.rename_review(user, review_id, form)
             if path == "/saved-reviews/delete-all":
                 action = self.delete_reviews
             if action is None:
@@ -764,6 +790,15 @@ def make_server(
             except KeyError:
                 return self.reply(404, "Saved review not found.")
             self.reply(200, json.dumps(saved), "application/json")
+
+        def rename_review(self, user: User, review_id: str, form: dict) -> None:
+            try:
+                saved_reviews.rename(user.id, review_id, form.get("title", ""), form.get("version", ""))
+            except KeyError:
+                return self.reply(404, "Saved review not found.")
+            except SaveError as error:
+                return self.html(saved_reviews_page(user, saved_reviews.list(user.id), "", str(error)), 400)
+            self.go("/saved-reviews")
 
         def delete_reviews(self, user: User, form: dict) -> None:
             if form.get("confirm") != "yes":
@@ -911,6 +946,10 @@ def make_server(
                     data["pdf"] = {"pages": len(pdf.page_offsets), "unreadable_pages": pdf.unreadable_pages}
                     if pdf.skipped_running_headers:
                         data["pdf"]["skipped_running_headers"] = pdf.skipped_running_headers
+                    unchecked_pages = {index: pages for index, reference in enumerate(report.unchecked)
+                                       if (pages := _reference_pdf_pages(report, reference, pdf))}
+                    if unchecked_pages:
+                        data["pdf"]["unchecked_pages"] = unchecked_pages
                     for finding in data["findings"]:
                         citation = finding["claim"]["citation"]
                         finding["pdf_pages"] = [pdf.page(citation["start"]), pdf.page(citation["end"] - 1)]

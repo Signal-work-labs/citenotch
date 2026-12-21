@@ -430,5 +430,6 @@ def test_review_queue_is_distinct_from_automated_result(site):
     payload = json.loads(body)
     assert '1 item' in payload["html"]
     assert 'value="remaining">Remaining review' in payload["html"]
+    assert 'id="next-pending" type="button" hidden>Next pending item' in payload["html"]
     assert 'Decisions do not change automated findings' in payload["html"]
     assert payload["report"]["worst"] != "verified"

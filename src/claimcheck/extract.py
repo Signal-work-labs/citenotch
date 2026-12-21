@@ -236,27 +236,36 @@ def _is_title_line(text: str, pos: int) -> bool:
 
 def find_unchecked(text: str) -> list[str]:
     """References that look like authority but that find_citations does not read, each listed once."""
+    return list(find_unchecked_occurrences(text))
+
+
+def find_unchecked_occurrences(text: str) -> dict[str, list[tuple[int, int]]]:
+    """Map distinct unchecked labels in document order to their detected text spans."""
     from .corpus import name_similarity  # corpus imports this module
 
     cites = find_citations(text)
     spans = [(c.start, c.end) for c in cites]
     names = [c.case_name for c in cites if c.case_name]
-    found: list[tuple[int, str]] = []
+    found: list[tuple[int, int]] = []
 
     def free(a: int, b: int) -> bool:
         return not any(s < b and a < e for s, e in spans)
 
     for m in _UNCHECKED.finditer(text):
         if free(*m.span()):
-            found.append((m.start(), m[0]))
+            found.append(m.span())
     for m in _NAME_ONLY.finditer(text):
         left = _left_party(text, m.start())
         if left is None or not free(left[1], m.end()) or _is_title_line(text, m.start()):
             continue
         name = f"{left[0]} v. {m['right']}"
         if not any(name_similarity(name, n) >= 0.6 for n in names):
-            found.append((left[1], text[left[1] : m.end()]))
-    return list(dict.fromkeys(" ".join(t.split()) for _, t in sorted(found)))
+            found.append((left[1], m.end()))
+    result: dict[str, list[tuple[int, int]]] = {}
+    for start, end in sorted(set(found)):
+        label = " ".join(text[start:end].split())
+        result.setdefault(label, []).append((start, end))
+    return result
 
 
 def _mask(text: str, cites: list[Citation], fill: str = "X") -> str:
