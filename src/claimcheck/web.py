@@ -175,11 +175,13 @@ def saved_reviews_page(user: User, rows: list, query: str) -> str:
     for row in rows:
         title = escape(row["title"])
         remaining = row["unresolved"]
-        status = "Review complete" if remaining == 0 else f"{remaining:,} unresolved"
+        status = "No pending findings" if remaining == 0 else f"{remaining:,} unresolved"
         review_id = row["id"]
+        resume = (f'<a href="/saved-reviews/{review_id}#pending">Resume pending review</a>' if remaining else "")
         results.append(
             f'<li><a href="/saved-reviews/{review_id}"><strong>{title}</strong></a>'
             f'<p class="hint">Updated {escape(row["updated"])} UTC · {status}</p>'
+            f'{resume}'
             '<details><summary>Delete review</summary>'
             f'<form method="post" action="/saved-reviews/{review_id}/delete">'
             '<button type="submit">Delete permanently</button></form></details></li>'

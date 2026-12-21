@@ -828,6 +828,20 @@ async function reopenReview(id) {
     resumeSummary.textContent = 'Your saved review is ready.';
     message('');
     showReview();
+    if (window.location.hash === '#pending') {
+      const filter = out.querySelector('#report-filter');
+      if (filter) {
+        filter.value = 'remaining';
+        updateReviewProgress();
+        const entry = out.querySelector('[data-finding]:not([hidden]) .review-entry');
+        if (entry) {
+          entry.open = true;
+          entry.querySelector('summary').focus();
+        } else {
+          filter.focus();
+        }
+      }
+    }
   } catch {
     message('Could not open the saved review. Return to Saved reviews and try again.', true);
   } finally {
