@@ -25,10 +25,41 @@ jobs:
         python: ["3.10", "3.13"]  # oldest supported, and what the Docker image runs
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
           cache: pip
           cache-dependency-path: pyproject.toml
       - run: pip install -e ".[dev]"
-      - run: python -m pytest -q
+      - name: Verify installed test dependencies
+        run: python -m pip check
+      - name: Run Python and JavaScript-backed tests
+        run: |
+          node --version
+          python -m pytest -q
+
+  dependency-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"  # match the web container
+      - name: Install and check web dependencies
+        run: |
+          python -m venv "$RUNNER_TEMP/citenotch-web"
+          "$RUNNER_TEMP/citenotch-web/bin/python" -m pip install -e ".[web]"
+          "$RUNNER_TEMP/citenotch-web/bin/python" -m pip check
+      - name: Audit installed web dependencies for known advisories
+        run: |
+          python -m venv "$RUNNER_TEMP/citenotch-audit"
+          "$RUNNER_TEMP/citenotch-audit/bin/python" -m pip install pip-audit==2.10.1
+          # Capture the installed runtime versions, excluding the editable first-party
+          # package and pip bootstrap tooling. Audit this exact list without re-resolving.
+          "$RUNNER_TEMP/citenotch-web/bin/python" -m pip freeze --exclude-editable > "$RUNNER_TEMP/citenotch-runtime.txt"
+          "$RUNNER_TEMP/citenotch-audit/bin/pip-audit" --strict --no-deps --disable-pip -r "$RUNNER_TEMP/citenotch-runtime.txt"
