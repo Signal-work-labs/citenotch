@@ -185,3 +185,16 @@ tests/                     29 tests
 5. Generalise from filings to agent actions: the same claim, evidence and audit-log model, applied to tool calls.
 
 License: not chosen yet.
+
+### Optional browser smoke test
+
+This synthetic test starts a temporary local server and uses a fictional PDF to verify upload, save and reopening a review. It is not part of the default suite and never connects to a deployed instance. With the development extra installed, Node.js and npm available:
+
+```sh
+browser_tools=$(mktemp -d)
+npm install --prefix "$browser_tools" --no-save playwright@1.64.1
+"$browser_tools/node_modules/.bin/playwright" install chromium
+NODE_PATH="$browser_tools/node_modules" python -m pytest -q tests/browser_smoke.py
+```
+
+If you already have a Playwright install, set `NODE_PATH` to that install's `node_modules`. To use installed Google Chrome instead of downloading Chromium, set `CITENOTCH_CHROMIUM_CHANNEL=chrome`. On Linux, the browser may also need Playwright's system dependencies.
