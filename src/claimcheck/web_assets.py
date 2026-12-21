@@ -304,6 +304,7 @@ let savedReview;
 let pdfUrl;
 let reviewDirty = false;
 let baseline;
+let baselineTitle;
 let comparison;
 let lastPendingRow;
 
@@ -475,15 +476,24 @@ function showComparison() {
   }
 }
 
+function pinCurrentBaseline() {
+  baseline = {
+    hash: exportData.doc_sha256, corpus_sha256: exportData.corpus_sha256, entries: versionEntries(exportData),
+  };
+  baselineTitle = savedReview?.title;
+  updateBaseline();
+}
+
 function updateBaseline() {
   document.getElementById('baseline-control').hidden = !baseline;
   document.getElementById('baseline-label').textContent = baseline
-    ? 'Baseline ' + baseline.hash.slice(0, 12) + ' is set for this tab.' : '';
+    ? 'Comparison baseline: ' + (baselineTitle || baseline.hash.slice(0, 12)) + ' (this tab).' : '';
   showComparison();
 }
 
 document.getElementById('remove-baseline').addEventListener('click', () => {
   baseline = undefined;
+  baselineTitle = undefined;
   updateBaseline();
   (review.hidden ? submit : editInput).focus();
 });
@@ -864,6 +874,7 @@ async function reopenReview(id) {
     }
     setReviewDirty(false);
     baseline = result.baseline || undefined;
+    baselineTitle = undefined;
     updateBaseline();
     updateSaveButton();
     out.querySelector('#save-status').textContent = 'Opened ' + result.title + '.';
@@ -871,6 +882,13 @@ async function reopenReview(id) {
     resume.hidden = false;
     resumeSummary.textContent = 'Your saved review is ready.';
     message('');
+    if (window.location.hash === '#compare') {
+      pinCurrentBaseline();
+      resumeSummary.textContent = 'Your baseline report is ready. Add a revised brief to compare.';
+      showIntake();
+      queueMicrotask(() => file.focus());
+      return;
+    }
     showReview();
     if (window.location.hash === '#pending') {
       const filter = out.querySelector('#report-filter');
@@ -951,10 +969,7 @@ out.addEventListener('click', event => {
     return;
   }
   if (event.target.id === 'pin-baseline' && exportData) {
-    baseline = {
-      hash: exportData.doc_sha256, corpus_sha256: exportData.corpus_sha256, entries: versionEntries(exportData),
-    };
-    updateBaseline();
+    pinCurrentBaseline();
     event.target.closest('.report-options').open = false;
     document.getElementById('remove-baseline').focus();
     return;
