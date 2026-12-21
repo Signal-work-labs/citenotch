@@ -32,7 +32,7 @@ from .mail import Mailer
 from .oauth import OAuth, OAuthError
 from .accounts import ABSOLUTE, AccountError, Accounts, Busy, Throttled, User
 from .audit import AuditLog
-from .corpus import OFFICIAL_SEARCH, Corpus
+from .corpus import OFFICIAL_SEARCH, Case, Corpus
 from .models import SEVERITY, Finding, Report, Status
 from .pdf import MAX_PAGES, PDFBrief, PDFInputError, read_pdf
 from .saved_reviews import MAX_SAVE, SavedReviews, SaveError
@@ -139,19 +139,7 @@ def home_page(user: User, cases: int, synthetic: int = 0, *, saved: str = "", sa
     <p id="progress" role="status"></p>
     <a id="renew" href="/login" target="_blank" rel="noopener" hidden>Sign in in a new tab</a>
     <noscript><p>Enable JavaScript to check a brief and view your results.</p></noscript>
-    <details class="sample-brief">
-      <summary>Try a sample brief</summary>
-      <div class="sample-content">
-        <p class="hint">Fictional example. Nothing is uploaded or checked against your corpus.</p>
-        <h2>One word changes the meaning</h2>
-        <p class="hint">Hartwell v. Orrin Logistics, 412 Synth. Rep. 118 (2004)</p>
-        <dl>
-          <div><dt>In the brief</dt><dd>A property owner who invites independent contractors onto a loading dock <del>may</del> inspect the structure for hidden hazards before work begins.</dd></div>
-          <div><dt>In the sample judgment</dt><dd>A property owner who invites independent contractors onto a loading dock <ins>must</ins> inspect the structure for hidden hazards before work begins.</dd></div>
-        </dl>
-        <p class="hint">CiteNotch would flag the changed wording for review.</p>
-      </div>
-    </details>
+    <p class="hint"><a href="/sample-review">Explore a fictional review</a> · No upload needed</p>
   </form>
   <aside class="brief-guardrails hint" aria-label="Coverage and data handling">
     <p><strong>Corpus coverage.</strong> {cases:,} {case_label}{coverage}. Check missing citations independently, and review the source before relying on a finding.</p>
@@ -598,6 +586,31 @@ def render_html(report: Report, *, interactive: bool = False, pdf: PDFBrief | No
     return "".join(out)
 
 
+def sample_review_page(user: User) -> str:
+    """Check only fixed fictional text against an isolated fictional record, without audit or saves."""
+    report = Verifier(Corpus([Case(
+        "fictional-dock", "Hartwell v. Orrin Logistics", ["412 synthrep 118"],
+        "Fictional court", 2004, "The owner must inspect the loading dock for hidden hazards before work begins.",
+        synthetic=True,
+    )])).check_text(
+        "The court said, “The owner must inspect the loading dock for hidden hazards before work begins”. "
+        "Hartwell v. Orrin Logistics, 412 Synth. Rep. 118 (Synth. Cir. 2004).\n\n"
+        "The court said, “The owner may inspect the loading dock for hidden hazards before work begins”. "
+        "Hartwell v. Orrin Logistics, 412 Synth. Rep. 118 (Synth. Cir. 2004).\n\n"
+        "See Fenwick, supra."
+    )
+    # The walkthrough isn't a downloadable or comparable review.
+    report.corpus_sha256 = ""
+    return page("Fictional review", (
+        '<p>Practice on a fictional brief and judgment. Nothing is uploaded, saved, or checked against your corpus. '
+        'These examples are not case law or filing clearance.</p>'
+        '<p>Open <strong>Compare brief and evidence</strong> on each checked result. '
+        'Notice what changed between “must” and “may,” and why the short-form reference still needs a full citation.</p>'
+        + render_html(report)
+        + '<p><a class="button" href="/">Back to check a brief</a></p>'
+    ), user)
+
+
 def make_server(
     address: tuple[str, int], corpus: Corpus, accounts: Accounts, audit: AuditLog | None = None, behind_proxy: bool = False,
     oauth: OAuth | None = None, mailer: Mailer | None = None, public_url: str = "", open_signup: bool = False,
@@ -709,6 +722,8 @@ def make_server(
                 return self.go("/login")
             if url.path == "/":
                 return self.html(home_page(user, len(corpus), synthetic, sample=url.query == "sample=1"))
+            if url.path == "/sample-review":
+                return self.html(sample_review_page(user))
             if url.path == "/coverage":
                 return self.html(coverage_page(user, len(corpus), synthetic))
             if url.path == "/saved-reviews":
