@@ -31,8 +31,38 @@ def match_partition(case_id: str, partition: int) -> re.Match[str]:
     return identity
 
 
+# A short standalone reporter disposition is usable only at the document edge:
+# an explicit agent credit must follow it, or it must be the last visible line.
+_DISPOSITION = re.compile(
+    r"(?im)^[ \t]*(?:(?:the[ \t]+)?(?:application|appeals?|petition)[ \t]+(?:allowed|dismissed)"
+    r"|order[. \t]+of[ \t]+high[ \t]+court[ \t]+set[ \t]+aside)\.[ \t]*$"
+)
+_AGENT = re.compile(r"(?i)^agents?[ \t]+for[ \t]+the[ \t]+(?:appellants?|respondents?|petitioners?)\s*:")
+
+
+def historical_end(pages: list[str], heading: re.Pattern[str]) -> list[str] | None:
+    # Never append the small-text stream, whose placement cannot be established.
+    start = next((i for i, page in enumerate(pages) if heading.search(page)), len(pages))
+    marks = []
+    for i in range(start, len(pages)):
+        page = pages[i]
+        beginning = heading.search(page).end() if i == start else 0
+        for match in _DISPOSITION.finditer(page, beginning):
+            after = [line.strip() for line in page[match.end():].splitlines()
+                     if re.search(r"[A-Za-z]", line)]
+            if (after and _AGENT.match(after[0])) or (not after and i == len(pages) - 1):
+                marks.append((i, match.end()))
+    if len(marks) != 1:
+        return None
+    i, end = marks[0]
+    # A marker on an earlier page could be an order quoted inside the opinion.
+    if i != len(pages) - 1:
+        return None
+    return pages[:i] + [pages[i][:end]]
+
+
 def historical_body(pages: list[str], decision: date) -> tuple[str | None, str]:
-    """Only accept the existing separator, or a unique dated delivery heading with observed OCR noise."""
+    """Return historical reasoning only when both boundaries can be established."""
     visible = [page.partition("\f")[0] for page in pages]
     existing = [match for page in visible for match in _START.finditer(page)]
     if len(existing) > 1:
@@ -45,7 +75,10 @@ def historical_body(pages: list[str], decision: date) -> tuple[str | None, str]:
     if existing:
         if not corroborated.match(existing[0].group()):
             return None, "judgment heading date does not match source metadata"
-        return clean_judgment(pages), "existing judgment heading"
+        bounded = historical_end(visible, _START)
+        if bounded is None:
+            return None, "no unique terminal judgment boundary"
+        return clean_judgment(bounded), "existing judgment heading"
     # Do not change editorial/body text: the spelling tolerance applies to the separator only.
     # A dated line, the complete court-delivery phrase, and a following upper-case judge heading
     # are all required; no fuzzy inference from duties, outcomes, or generic occurrences of "judgment".
@@ -54,6 +87,26 @@ def historical_body(pages: list[str], decision: date) -> tuple[str | None, str]:
         rf"(?im)^[ \t]*{date_prefix}[ \t]+the[ \t]+j[ \t]*udgm[ec]nt[ \t]+of[ \t]+the[ \t]+court"
         r"[ \t\n]+was[ \t\n]+delivered[ \t\n]+by[ \t]*$"
     )
+    # On the Godavari scan the OCR emits the delivery phrase in reverse line order.
+    reverse = re.compile(
+        rf"(?im)^[ \t]*{date_prefix}[ \t]*\n[ \t]*was delivered by[ \t]*"
+        r"\n[ \t]*the judgment of the court[ \t]*$"
+    )
+    forward_hits = sum(len(list(separator.finditer(page))) for page in visible)
+    reverse_hits = sum(len(list(reverse.finditer(page))) for page in visible)
+    if reverse_hits and (forward_hits or reverse_hits != 1):
+        return None, "ambiguous judgment headings"
+    if reverse_hits:
+        bounded = historical_end(visible, reverse)
+        if bounded is None:
+            return None, "no unique terminal judgment boundary"
+        # Require observed judge transition in the same page before keeping reasoning.
+        page = next(p for p in visible if reverse.search(p))
+        after = page[reverse.search(page).end():].lstrip()
+        if not re.match(r"[A-Z][A-Z -]{1,32} J\.[–—-]", after):
+            return None, "reordered heading has no reliable judge byline"
+        return clean_judgment(bounded, start_pattern=reverse), "dated reordered OCR heading"
+
     hits = [(page, m) for page in visible for m in separator.finditer(page)]
     if len(hits) != 1:
         return None, "no unique dated judgment heading"
@@ -63,7 +116,10 @@ def historical_body(pages: list[str], decision: date) -> tuple[str | None, str]:
             or not re.fullmatch(r"[A-Z][A-Z .,'-]{2,50}", following[0])
             or len(re.findall(r"[A-Za-z]{2,}", following[1])) < 4):
         return None, "dated heading has no reliable judge/byline transition"
-    text = clean_judgment(pages, start_pattern=separator)
+    bounded = historical_end(visible, separator)
+    if bounded is None:
+        return None, "no unique terminal judgment boundary"
+    text = clean_judgment(bounded, start_pattern=separator)
     if not text:
         return None, "dated heading lost during page cleanup"
     # The older font extractor can drop a short prefix at the start of the first paragraph.

@@ -18,7 +18,7 @@ finally:
 
 DECISION = date(1953, 2, 26)
 REASONING = "That suit raised a question about the published notice and the resulting order. " * 12
-BYLINE = "DAS\nappeal arises from the earlier judgment. " + REASONING
+BYLINE = "DAS\nappeal arises from the earlier judgment. " + REASONING + "\nApplication dismissed."
 HEADING = "1953. February 26. The J udgmcnt of the Court\nwas delivered by"
 EDITORIAL = "Headnotes\nHeld: wording from the editor only."
 METADATA = (
@@ -42,7 +42,7 @@ def test_historical_ocr_boundary_requires_date_byline_and_a_unique_marker():
 
 
 def test_conventional_historical_heading_is_preferred_but_requires_metadata_date():
-    conventional = "1953. Februarv 26. The Judgment of the Court\nwas delivered by\nDAS J. " + REASONING
+    conventional = "1953. Februarv 26. The Judgment of the Court\nwas delivered by\nDAS J. " + REASONING + "\nApplication dismissed."
     text, kind = historical.historical_body([EDITORIAL, conventional], DECISION)
     assert kind == "existing judgment heading"
     assert "DAS J." in text and "editor" not in text
@@ -110,3 +110,16 @@ def test_scan_only_is_withheld(monkeypatch):
     monkeypatch.setattr(historical, "pdf_pages", lambda _: [""])
     assert historical.build_historical("1954_1_117_144", 1953, b"%PDF-1.4", METADATA) == (
         None, "insufficient extractable text; scan/OCR needs separate review")
+
+def test_reordered_ocr_and_next_case_same_page():
+    day = date(1952, 12, 5)
+    opening = "1952. December 5.\nwas delivered by\nThe Judgment of the Court\nBOSE J.-" + REASONING
+    close = "Application dismissed."
+    next_case = "Agent for the respondents: A. Person.\nIn re ANOTHER CASE\nHeld: editorial only."
+    pages = [EDITORIAL, opening, "Actual final reasoning.\n" + close + "\n" + next_case + "\fother footnote"]
+    text, _ = historical.historical_body(pages, day)
+    assert text.endswith(close) and "Actual final reasoning" in text
+    assert not any(x in text for x in ("another case", "ANOTHER CASE", "editorial", "footnote", "Agent for"))
+    assert historical.historical_body([EDITORIAL, opening, next_case], day)[0] is None
+    assert historical.historical_body([opening, close + "\n" + next_case, "later page"], day)[0] is None
+    assert historical.historical_body([opening, close + "\n" + next_case + "\n" + close], day)[0] is None
