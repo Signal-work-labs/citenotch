@@ -55,7 +55,7 @@ Paste a brief or choose a TXT, DOCX, or text-based PDF file. DOCX notes are incl
 supports up to 200 pages per document. The report identifies pages with no extractable text and notes any repeated SCR page
 headers excluded from the check. A finding can open the uploaded
 PDF at the page containing its citation in a compatible browser viewer. Use an OCR copy for image-only PDFs.
-The results show flagged findings first and can be filtered by status. Open a finding to compare the brief excerpt and available
+The results show flagged findings first and can be filtered by status. Use **Remaining review** to find flagged or unchecked entries without a decision and anything marked Unresolved. Its count is reviewer progress, not a verdict: decisions do not change the automated findings, and coverage warnings remain separate. Open a finding to compare the brief excerpt and available
 corpus evidence. Verified quote segments can show the original wording when the match is unique. Extracted paragraph
 labels are not court pinpoints. For quotes with an ellipsis, the quoted parts must appear in order without overlapping.
 Matching order does not establish that the omitted wording leaves the meaning intact. Near-match quotations show the changed
@@ -68,7 +68,7 @@ Search by title in **Saved reviews** or pin a reopened report as the baseline fo
 export or delete your saved reviews. Saved review data resides in the account database and follows its backup lifecycle.
 Choose **Use as baseline** on a report, then check a revised brief in the same tab. The comparison shows findings that now
 verify, new issues, findings still flagged, and issues that are no longer detected. The baseline lives in the current tab.
-A disappeared finding may reflect a removed or differently written citation. Check the revised brief before calling it fixed.
+Still-flagged, new, and not-detected findings are shown first. Open a current finding directly from the comparison to review its evidence. A not-detected finding may reflect a removed or differently written citation. Check the revised brief before calling it fixed; decisions from the baseline are not applied to the revision.
 The full download includes extracted claim text and evidence. **More actions → Download reviewer handoff** instead creates a local text work list with outstanding citation identifiers, available PDF pages, and separately listed coverage or not-detected items. It leaves out brief passages, reviewer notes, and document fingerprints. Citation and reference identifiers can still be confidential; review the file before sharing. By default accounts are by invitation: an administrator
 creates one-time links (72 hours) on the Users page and sends them privately; the same links reset forgotten passwords. No email is sent.
 Sessions end after 12 idle hours or 7 days. Add `--behind-proxy` only if a proxy sets `X-Forwarded-For`. Back up `accounts/`.

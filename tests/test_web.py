@@ -421,3 +421,14 @@ def test_reviewer_handoff_is_offered_alongside_full_exports(site):
     assert 'id="export-handoff">Download reviewer handoff' in html
     assert 'id="export-text">Download review' in html
     assert 'id="export">Download JSON' in html
+
+
+def test_review_queue_is_distinct_from_automated_result(site):
+    cookie = site.sign_in("junior@firm.in")
+    code, body, _ = site.call("/check", b"Orchid v. Pine, 2025 INSC 9998.", cookie=cookie, Accept="application/json")
+    assert code == 200
+    payload = json.loads(body)
+    assert '1 item' in payload["html"]
+    assert 'value="remaining">Remaining review' in payload["html"]
+    assert 'Decisions do not change automated findings' in payload["html"]
+    assert payload["report"]["worst"] != "verified"
