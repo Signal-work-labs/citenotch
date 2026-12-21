@@ -69,7 +69,7 @@ export or delete your saved reviews. Saved review data resides in the account da
 Choose **Use as baseline** on a report, then check a revised brief in the same tab. The comparison shows findings that now
 verify, new issues, findings still flagged, and issues that are no longer detected. The baseline lives in the current tab.
 Still-flagged, new, and not-detected findings are shown first. Open a current finding directly from the comparison to review its evidence. A not-detected finding may reflect a removed or differently written citation. Check the revised brief before calling it fixed; decisions from the baseline are not applied to the revision.
-The download includes extracted claim text and evidence. By default accounts are by invitation: an administrator
+The full download includes extracted claim text and evidence. **More actions → Download reviewer handoff** instead creates a local text work list with outstanding citation identifiers, available PDF pages, and separately listed coverage or not-detected items. It leaves out brief passages, reviewer notes, and document fingerprints. Citation and reference identifiers can still be confidential; review the file before sharing. By default accounts are by invitation: an administrator
 creates one-time links (72 hours) on the Users page and sends them privately; the same links reset forgotten passwords. No email is sent.
 Sessions end after 12 idle hours or 7 days. Add `--behind-proxy` only if a proxy sets `X-Forwarded-For`. Back up `accounts/`.
 Sign in with Google or Microsoft (work or school accounts) as well: set `CLAIMCHECK_PUBLIC_URL` and a client id and secret
