@@ -29,6 +29,7 @@ def test_opt_in_save_reopen_edit_search_export_and_delete(site):
     code, body, _ = site.call("/saved-reviews?q=haryana", cookie=cookie)
     assert code == 200 and "Haryana &lt;appeal&gt;" in body and "1 unresolved" in body
     assert f'{location}#pending">Resume pending review' in body
+    assert f'{location}#compare">Compare a revision' in body
     assert "No saved reviews match" in site.call("/saved-reviews?q=irrelevant", cookie=cookie)[1]
     assert f'data-saved-review="{identity["id"]}"' in site.call(location, cookie=cookie)[1]
     loaded = json.loads(site.call(location + "/data", cookie=cookie)[1])

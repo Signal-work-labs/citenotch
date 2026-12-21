@@ -169,6 +169,7 @@ def saved_reviews_page(user: User, rows: list, query: str, error: str = "") -> s
         results.append(
             f'<li><a href="/saved-reviews/{review_id}"><strong>{title}</strong></a>'
             f'<p class="hint">Updated {escape(row["updated"])} UTC · {status}</p>'
+            f'<p><a href="/saved-reviews/{review_id}#compare">Compare a revision</a></p>'
             f'{resume}'
             '<details><summary>Rename review</summary>'
             f'<form method="post" action="/saved-reviews/{review_id}/rename">'
