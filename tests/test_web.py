@@ -447,3 +447,19 @@ def test_fictional_walkthrough_is_isolated_and_shows_distinct_results(site):
     assert "Mamman Khan" not in html and 'id="open-save"' not in html
     assert (site.log.read_bytes() if site.log.exists() else None) == before
     assert json.loads(site.call("/saved-reviews/export", cookie=cookie)[1]) == []
+
+
+def test_unchecked_reason_summary_keeps_distinct_references_and_does_not_invent_invalidity(site):
+    cookie = site.sign_in("junior@firm.in")
+    code, body, _ = site.call(
+        "/check", b"As held earlier, ibid. Also in 2023:DHC:123. Again 2023:DHC:123.",
+        cookie=cookie, Accept="application/json",
+    )
+    assert code == 200
+    report = json.loads(body)
+    assert report["report"]["unchecked_reasons"] == {"short_form": 1, "unsupported_format": 1}
+    assert "Why references were not checked" in report["html"]
+    assert "<li>1: Short-form references</li>" in report["html"]
+    assert "<li>1: Unsupported citation formats</li>" in report["html"]
+    assert "Counts cover distinct detected references" in report["html"]
+    assert "Not in this corpus" not in report["html"]

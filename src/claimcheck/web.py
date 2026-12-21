@@ -398,12 +398,30 @@ def _source_context(finding: Finding) -> str:
     )
 
 
-def _unchecked_reason(reference: str) -> str:
+_UNCHECKED_REASONS = {
+    "short_form": ("Short-form references", "Short-form reference. Find the earlier full citation before checking."),
+    "unsupported_format": ("Unsupported citation formats", "Citation format not supported. Check the reference in the original source."),
+    "case_name_only": ("Case names without a supported full citation", "Case name without a supported full citation. Locate the full citation before checking."),
+}
+
+
+def _unchecked_kind(reference: str) -> str:
     if re.search(r"\b(?:supra|ibid)\b|\bid\.", reference, re.I) or re.search(r"\bat\s+\d+\b", reference):
-        return "Short-form reference. Find the earlier full citation before checking."
+        return "short_form"
     if not re.search(r"\b(?:v\.?|vs\.?|versus)\s", reference, re.I):
-        return "Citation format not supported. Check the reference in the original source."
-    return "Case name without a supported full citation. Locate the full citation before checking."
+        return "unsupported_format"
+    return "case_name_only"
+
+
+def _unchecked_breakdown(references: list[str]) -> dict[str, int]:
+    counts = dict.fromkeys(_UNCHECKED_REASONS, 0)
+    for reference in references:
+        counts[_unchecked_kind(reference)] += 1
+    return {kind: count for kind, count in counts.items() if count}
+
+
+def _unchecked_reason(reference: str) -> str:
+    return _UNCHECKED_REASONS[_unchecked_kind(reference)][1]
 
 
 def _evidence_html(finding: Finding, *, expanded: bool = False) -> str:
@@ -537,6 +555,16 @@ def render_html(report: Report, *, interactive: bool = False, pdf: PDFBrief | No
     for warning in report.coverage_warnings:
         if not pdf or warning not in pdf.warnings():
             out.append(f'<p class="coverage-warning">{escape(warning)}</p>')
+    if unchecked:
+        items = "".join(
+            f"<li>{count:,}: {_UNCHECKED_REASONS[kind][0]}</li>"
+            for kind, count in _unchecked_breakdown(report.unchecked).items()
+        )
+        out.append(
+            '<details class="unchecked-summary"><summary>Why references were not checked</summary>'
+            f'<ul>{items}</ul><p class="hint">Counts cover distinct detected references, not every occurrence. '
+            'No result here is a finding that a citation is invalid.</p></details>'
+        )
     if interactive and total:
         selected = " selected" if focus_attention else ""
         shown = attention if focus_attention else total
@@ -979,6 +1007,8 @@ def make_server(
                 data = report.to_dict()
                 for original, finding in zip(report.findings, data["findings"]):
                     finding["citation_key"] = original.claim.citation.key
+                if report.unchecked:
+                    data["unchecked_reasons"] = _unchecked_breakdown(report.unchecked)
                 if pdf:
                     data["pdf"] = {"pages": len(pdf.page_offsets), "unreadable_pages": pdf.unreadable_pages}
                     if pdf.skipped_running_headers:

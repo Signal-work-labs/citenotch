@@ -725,6 +725,17 @@ function readableReport(report) {
     ...(report.corpus_sha256 ? ['Corpus snapshot SHA-256: ' + report.corpus_sha256] : []),
     ...(report.coverage_warnings || [])
   ];
+  const uncheckedLabels = {
+    short_form: 'Short-form references',
+    unsupported_format: 'Unsupported citation formats',
+    case_name_only: 'Case names without a supported full citation'
+  };
+  if (report.unchecked_reasons) {
+    lines.push('', 'Why references were not checked (distinct detected references)');
+    for (const [kind, label] of Object.entries(uncheckedLabels)) {
+      if (report.unchecked_reasons[kind]) lines.push(report.unchecked_reasons[kind] + ': ' + label);
+    }
+  }
   function addReview(target, index) {
     const review = entries.get(target + '-' + index);
     lines.push('Reviewer decision: ' + (decisions[review?.decision] || 'No decision'));
