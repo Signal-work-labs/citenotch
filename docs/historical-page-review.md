@@ -367,3 +367,24 @@ unknown archive/official metadata; one further unsupported archive metadata
 member was not a recognized ID. These are different denominators, not
 additional missing judgments to sum. This is neither court-wide completeness
 nor a finding that the archived PDFs are quote-ready.
+
+### Enable the optional signed-in catalog page locally
+
+Start the existing server with a separate published catalog file:
+
+```sh
+python -m claimcheck.web --corpus path/to/judgment-corpus \
+  --accounts path/to/accounts.db \
+  --historical-catalog path/to/historical.catalog.sqlite3
+```
+
+After signing in, choose **Historical citations** in the main navigation.
+Search by exact neutral citation, ordinary or supplemental SCR citation,
+decision date, or decision year. Results show archival metadata and link to the
+official *register* page (not a judgment text PDF), with at most 15 results
+on one page. The view uses a separately configured read-only file; request
+parameters cannot select a database. If the option is omitted, the page
+explains that the catalog has not been enabled. If the configured catalog is
+missing, corrupt or the wrong SQLite type, the catalog page is unavailable;
+the application and brief checking still work. No quote-verification or
+deployment settings change.

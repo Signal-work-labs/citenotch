@@ -28,6 +28,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 from xml.etree import ElementTree
 
+from .historical_web import ROUTE as HISTORY_ROUTE, TITLE as HISTORY_TITLE, historical_body
 from .mail import Mailer
 from .oauth import OAuth, OAuthError
 from .accounts import ABSOLUTE, AccountError, Accounts, Busy, Throttled, User
@@ -55,11 +56,11 @@ _CSP = "default-src 'none'; connect-src 'self'; img-src 'self'; form-action 'sel
 def page(title: str, body: str, user: User | None = None, script: bool = False, heading: str = "") -> str:
     nav = ""
     if user:
-        links = [("/", "Check a brief"), ("/saved-reviews", "Saved reviews"), ("/coverage", "Coverage & help"), ("/account", "Account")]
+        links = [("/", "Check a brief"), ("/saved-reviews", "Saved reviews"), (HISTORY_ROUTE, HISTORY_TITLE), ("/coverage", "Coverage & help"), ("/account", "Account")]
         if user.admin:
             links.insert(1, ("/admin", "Users"))
         current = {"Check a brief": "/", "Your account": "/account", "Users": "/admin",
-                   "Saved reviews": "/saved-reviews", "Coverage & help": "/coverage"}.get(title)
+                   "Saved reviews": "/saved-reviews", HISTORY_TITLE: HISTORY_ROUTE, "Coverage & help": "/coverage"}.get(title)
         items = "".join(
             f'<a href="{url}"' + (' aria-current="page"' if url == current else "") + f'>{escape(label)}</a>'
             for url, label in links
@@ -665,6 +666,7 @@ def sample_review_page(user: User) -> str:
 def make_server(
     address: tuple[str, int], corpus: Corpus, accounts: Accounts, audit: AuditLog | None = None, behind_proxy: bool = False,
     oauth: OAuth | None = None, mailer: Mailer | None = None, public_url: str = "", open_signup: bool = False,
+    *, historical_catalog: Path | None = None,
 ) -> ThreadingHTTPServer:
     if mailer and not public_url.startswith("https://"):
         raise ValueError("CLAIMCHECK_PUBLIC_URL must be the site's https:// address when email is set")  # emailed links never trust the Host header
@@ -775,6 +777,9 @@ def make_server(
                 return self.html(home_page(user, len(corpus), synthetic, sample=url.query == "sample=1"))
             if url.path == "/sample-review":
                 return self.html(sample_review_page(user))
+            if url.path == HISTORY_ROUTE:
+                code, body = historical_body(historical_catalog, url.query)
+                return self.html(page(HISTORY_TITLE, body, user), code)
             if url.path == "/coverage":
                 return self.html(coverage_page(user, len(corpus), synthetic))
             if url.path == "/saved-reviews":
@@ -1038,6 +1043,7 @@ def make_server(
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--corpus", default="data/insc")
+    ap.add_argument("--historical-catalog", type=Path, help="optional, separate read-only .catalog.sqlite3")
     ap.add_argument("--audit", help="audit log of its own; never share one with the command line tool")
     ap.add_argument("--accounts", default="accounts/accounts.db")
     ap.add_argument("--behind-proxy", action="store_true", help="take the client address from X-Forwarded-For; only when a proxy sets it")
@@ -1052,7 +1058,7 @@ def main() -> int:
         server = make_server((args.host, args.port), corpus, Accounts(args.accounts), audit, args.behind_proxy,
                              OAuth.from_env(dict(os.environ), log=lambda m: print(m, file=sys.stderr)),
                              Mailer.from_env(dict(os.environ)), os.environ.get("CLAIMCHECK_PUBLIC_URL", ""),
-                             os.environ.get("CLAIMCHECK_SIGNUP") == "open")
+                             os.environ.get("CLAIMCHECK_SIGNUP") == "open", historical_catalog=args.historical_catalog)
     except (OSError, ValueError, sqlite3.Error) as e:
         print(f"error: {e}", file=sys.stderr)
         return 2

@@ -64,6 +64,13 @@ button[type=submit]:hover, form:not(#brief) > div > button:hover { background: v
 .brand { display: inline-flex; align-items: center; gap: .55rem; text-decoration: none; font-weight: 800; color: var(--ink); }
 .brand-mark { display: block; flex: none; }
 nav { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem 1.2rem; }
+.history-form { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; }
+.history-form > div { flex: 1 1 15rem; min-width: 0; }
+.history-form input, .history-form select { width: 100%; }
+.history-form button { margin: 0; }
+.history-results { overflow-wrap: anywhere; }
+.history-results h3 { margin: .1rem 0 .35rem; }
+.history-pagination { margin-top: 1rem; }
 nav a { text-decoration: none; }
 nav a:hover { text-decoration: underline; }
 nav [aria-current=page] { font-weight: 800; text-decoration: underline; }
