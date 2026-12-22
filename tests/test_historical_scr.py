@@ -131,3 +131,18 @@ def test_historical_build_withholds_running_folio_after_body_pass(monkeypatch):
     monkeypatch.setattr(historical, "historical_body", lambda *_: (marked, "bounded"))
     record, reason = historical.build_historical("1954_1_117_120", 1953, b"%PDF-", METADATA)
     assert record is None and "running folio" in reason
+
+
+def test_duplicate_wrapper_differences_require_exact_valid_parsed_facts():
+    def raw(html, **extra):
+        return json.dumps({"raw_html": html, **extra}).encode()
+    original = raw(METADATA)
+    assert historical.identical_parsed_metadata([original, raw("<div>" + METADATA + "</div>", wrapper="extra")])
+    for replacement in (
+        METADATA.replace("26-02-1953", "27-02-1953"),
+        METADATA.replace("26-02-1953", "31-02-1953"),
+        METADATA.replace("Example Party", "Different Party"),
+        METADATA.replace("1953 INSC 15", "1953 INSC 16"),
+    ):
+        assert not historical.identical_parsed_metadata([original, raw(replacement)])
+    assert not historical.identical_parsed_metadata([original, b'{"raw_html": []}'])
