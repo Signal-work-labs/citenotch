@@ -10,6 +10,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from apply_scr_numeric_review import apply, digest, read, rect
+from record_scr_review_decisions import build_packet
 
 PNG = b"\x89PNG\r\n\x1a\n"
 
@@ -116,17 +117,29 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("pdf", "ocr", "receipt", "recipe", "output"):
         parser.add_argument(name, type=Path)
+    parser.add_argument("--packet-output", type=Path, help="new local decision packet JSON")
     a = parser.parse_args()
     try:
-        source, rows, clips = queue(read(a.pdf, 2_000_000), read(a.ocr, 160_000),
-                                    json.loads(read(a.receipt, 160_000)), json.loads(read(a.recipe, 160_000)))
+        pdf, ocr = read(a.pdf, 2_000_000), read(a.ocr, 160_000)
+        receipt, recipe = read(a.receipt, 160_000), read(a.recipe, 160_000)
+        decoded_receipt, decoded_recipe = json.loads(receipt), json.loads(recipe)
+        source, rows, clips = queue(pdf, ocr, decoded_receipt, decoded_recipe)
+        if a.packet_output and a.packet_output.exists():
+            raise FileExistsError("decision packet must be new")
         swift = Path(__file__).resolve().with_name("render_scr_review_clips.swift")
         images = json.loads(subprocess.run(
             ["swift", str(swift), str(a.pdf.resolve()), source["pdf_sha256"]],
             input=json.dumps(clips).encode(), capture_output=True, check=True, timeout=120).stdout)
         result = document(source, rows, clips, images)
+        if a.packet_output:
+            draft_hash = apply(pdf, ocr, decoded_receipt, decoded_recipe)["draft_sha256"]
+            packet = build_packet(source, rows, clips, images, draft_hash,
+                                  digest(result.encode()), digest(receipt), digest(recipe))
         with a.output.open("x", encoding="utf-8") as f:
             f.write(result)
+        if a.packet_output:
+            with a.packet_output.open("x", encoding="utf-8") as f:
+                json.dump(packet, f, indent=2)
     except (ValueError, OSError, KeyError, TypeError, subprocess.SubprocessError) as err:
         parser.exit(2, f"Evidence queue held ({type(err).__name__}); inputs unchanged.\n")
     print(f"{source['neutral']}: {len(rows)} review entries, {sum('note' in r for r in rows)} linked footnote clips")

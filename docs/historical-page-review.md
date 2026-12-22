@@ -271,3 +271,53 @@ is separate from judgment text. The scans read `(1928) 55 I A. 96` in
 transcriptions of the notes in the scanned editions, not independent
 verification of the cited cases or quote-ready text. Both holds remain;
 the other 16 decisions are unchanged.
+
+### Record explicit review decisions
+
+1. Build the offline queue with `--packet-output NEW-PACKET.json`. Keep the
+   HTML and packet together and record the packet's SHA-256 separately
+   (`shasum -a 256 NEW-PACKET.json`).
+2. Open the HTML and visually review the numbered queue entries. Create an
+   editable draft with
+   `python3 scripts/record_scr_review_decisions.py NEW-PACKET.json QUEUE.html BLANK-DECISIONS.json --packet-sha256 PINNED_DIGEST`.
+   It lists linked footnote entries, with neither outcome prefilled. Edit
+   a local copy to enter `source_print` (`accept_as_printed` or `hold`),
+   `target_identity`, reason, and external reference details. An operator
+   may omit entries they have not reviewed yet.
+3. Run the same command with a new output filename and
+   `--decisions REVIEWED-DECISIONS.json`. The recorder rejects a changed
+   queue, draft or evidence binding and never overwrites output. It is an
+   integrity check, not a signature or proof of who conducted the review.
+   Keep all artifacts local and out of Git.
+
+A later judgment or catalog can corroborate a footnote, but cannot certify
+the target's original content. Use `corroborated_only` for that result.
+`accept_identity_only` requires an explicit operator decision and the
+direct target document's exact local bytes via `--target-artifact`; the
+operator is responsible for establishing authenticity. Neither outcome
+verifies a proposition or quote. No decisions promote the judgment into
+the search or citation corpus.
+
+In the pilot, both source readings were accepted as printed; neither target
+identity was accepted from an original target page:
+
+- **Abdur Rahim v. Barkat Ali, printed (1928) 55 I A. 96.** An
+  [Orissa High Court-hosted copy of the citing 1952 judgment](https://www.orissahighcourt.nic.in/uploads/vernacular_judgements/sc_judgements/Civil%20Appeal_99_1951_e.pdf#page=5)
+  corroborates the source-print reading.
+  [A later Supreme Court judgment](https://api.sci.gov.in/jonew/judis/541.pdf#page=2)
+  names the target and cites 55 I.A. 96 with year 1927.
+  [BAILII's Privy Council index](https://www.bailii.org/uk/cases/UKPC/1927/)
+  lists the matching parties in [1927] UKPC 113, decided 2 December 1927. Keep
+  that decision date separate from the 1928 label printed in the citing SCR;
+  don't silently normalize the inconsistent dates. The target PDF was not
+  accessible in this check.
+- **Padmabati Dasi v. Rasik Lal Dhar, printed (1910) I.L.R. 37 Cal. 259.**
+  [Amar Singh, Supreme Court Reports, para. 15](https://cdnbbsr.s3waas.gov.in/s3ec0490f1f4972d133619a60c30f3559e/documents/supremecourtreport/2011_v6_pii.pdf)
+  and [an Allahabad High Court judgment, PDF p. 8](https://elegalix.allahabadhighcourt.in/elegalix/WebDownloadOriginalHCJudgmentDocument.do?translatedJudgmentID=21379#page=8)
+  independently name the case and reporter citation. The
+  [digitized Bengal Secretariat volume record](https://granthsanjeevani.com/jspui/handle/123456789/165417)
+  establishes the edition, but opening its page viewer required sign-in. Page
+  259 itself was not inspected.
+
+Thus two explicit source-print acceptances, two identity corroborations only,
+zero directly verified targets, and zero verified propositions or quotes.
