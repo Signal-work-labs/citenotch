@@ -40,6 +40,9 @@ class Case:
     _passages: list[str] | None = field(default=None, repr=False)
     _split: tuple[str, str] | None = field(default=None, repr=False)
 
+    def has_indexed_text(self) -> bool:
+        return bool(self.text and self.text.strip())
+
     @property
     def tokens(self) -> list[str]:
         if not self._tokens:
@@ -134,6 +137,14 @@ class _StoredCase(Case):
     def __init__(self, db: sqlite3.Connection, rowid: int, **fields):
         self._db, self._rowid = db, rowid
         super().__init__(text=None, **fields)
+
+    def has_indexed_text(self) -> bool:
+        # The historical catalog asks only about availability. Keep body text
+        # in SQLite and do not populate the verifier's cached text/passages.
+        return bool(self._db.execute(
+            "SELECT length(trim(text, char(9, 10, 13, 32))) > 0 FROM cases WHERE rowid = ?",
+            (self._rowid,),
+        ).fetchone()[0])
 
     @property
     def text(self) -> str:
