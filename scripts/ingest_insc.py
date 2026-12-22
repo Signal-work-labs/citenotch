@@ -196,6 +196,9 @@ _SCR_OUTCOME = re.compile(r"(?:(?:[A-Z]\.){1,4}[ \t]+)?Appeal (allowed|dismissed
 _SCR_FINAL = re.compile(r"(?s)^\d{1,3}\.[ \t]+We, therefore,.*?\b(allow|dismiss) the appeal\b.*\.$")
 
 
+_SCR_MARGIN_LINE = re.compile(r"(?im)^[ \t]*[a-h][ \t]*$")
+
+
 def recover_scr_judgement(pages: list[str]) -> str | None:
     visible = [page.partition("\f")[0] for page in pages]
     hits = [(i, m) for i, page in enumerate(visible) for m in _SCR_DELIVERY.finditer(page)]
@@ -203,6 +206,13 @@ def recover_scr_judgement(pages: list[str]) -> str | None:
         return None
     first, heading = hits[0]
     if not _SCR_BYLINE.match(visible[first][heading.end():].lstrip()):
+        return None
+    # Layout labels can be standalone on one line and fused into the
+    # judgment text elsewhere on the same scan. Detect evidence in raw
+    # extraction *before* common cleanup removes standalone upper-case marks.
+    # Do not try to infer which letters in running prose are real.
+    if any(_SCR_MARGIN_LINE.search(page) for page in
+           [visible[first][heading.end():], *visible[first + 1:]]):
         return None
     # Work from the last main-text lines; never append the PDF's unpositioned
     # small-font stream. Require two concordant signals for the disposition.
