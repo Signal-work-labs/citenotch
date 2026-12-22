@@ -321,3 +321,49 @@ identity was accepted from an original target page:
 
 Thus two explicit source-print acceptances, two identity corroborations only,
 zero directly verified targets, and zero verified propositions or quotes.
+
+### Search the separate offline historical citation catalog
+
+A catalog can answer whether a particular citation, date, or decision year has an
+exact match between the pinned SCI Phase II annexure and the open-archive
+metadata. It does **not** verify or contain judgment text, quotes, titles, or
+parties. It is not wired into the running app, its search database, or the
+production deployment. Do not put the catalog file in the judgment index's
+mount or enable quote lookups against it.
+
+Build one new local catalog from the existing archive metadata TARs and the
+trusted, digest-pinned outputs of the official manifest and reconciliation
+steps. Use the project's normal Python environment (including its ingestion
+dependencies) for the build. Keep outputs in a Git-ignored directory:
+
+```sh
+PYTHONPATH=src python scripts/historical_citation_catalog.py build \
+  /path/to/metadata-cache/bulk manifest-v3.json archive-register-join-v1.json \
+  historical.catalog.sqlite3 --manifest-sha256 PINNED_MANIFEST_SHA \
+  --reconciliation-sha256 PINNED_RECONCILIATION_SHA
+python scripts/historical_citation_catalog.py search historical.catalog.sqlite3 --neutral '1952 INSC 13'
+python scripts/historical_citation_catalog.py search historical.catalog.sqlite3 --scr '[1952] 1 SCR 674'
+python scripts/historical_citation_catalog.py search historical.catalog.sqlite3 --date 1952-03-07
+python scripts/historical_citation_catalog.py search historical.catalog.sqlite3 --year 1965 --limit 10
+python scripts/historical_citation_catalog.py summary historical.catalog.sqlite3
+```
+
+The build checks both input digests, replays all 75 metadata TAR receipts and
+compares the complete reconciliation before writing anything. Results are
+unique by neutral and exact SCR citation (regular and supplemental volumes
+stay distinct). Each includes the official PDF page/row and archival
+partition/member hash provenance. Output is a new file only; search opens it
+read-only. Date and year filters use **decision**, not reporter, dates.
+An empty result says there is no admitted match here, not that no case exists.
+
+The full local pilot built **28,464 entries** across 63 represented decision
+years (23 February 1951 to 17 December 2013), **10,969,088 bytes**. Year checks:
+1952 (81), 1965 (309), 1995 (914), and 2013 (849), each with actual lookups.
+Of the manifest's 28,549 parsed rows, 85 have no admitted archived match,
+and two additional official rows remained held by its parser. The
+reconciliation's 38,346 recognized archive IDs include 9,882 excluded:
+9,690 outside the register years, 52 outside-scope conflicts, and 140
+unknown archive/official metadata; one further unsupported archive metadata
+member was not a recognized ID. These are different denominators, not
+additional missing judgments to sum. This is neither court-wide completeness
+nor a finding that the archived PDFs are quote-ready.
