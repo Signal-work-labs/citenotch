@@ -180,6 +180,20 @@ def pinned(path: Path, expected: str, limit: int) -> bytes:
     return data
 
 
+def identical_parsed_metadata(copies: list[bytes]) -> bool:
+    """Permit wrapper differences only when all importer-visible facts agree."""
+    parsed = []
+    for raw in copies:
+        payload = json.loads(raw)
+        if not isinstance(payload, dict) or not isinstance(payload.get("raw_html"), str):
+            return False
+        fields = parse_metadata(payload["raw_html"])
+        if not fields or not fields.get("decision_date"):
+            return False
+        parsed.append(fields)
+    return bool(parsed) and all(fields == parsed[0] for fields in parsed)
+
+
 def stage(manifest: Path, assets: Path, output: Path) -> dict:
     # Dedicated local stage. A pre-existing output or user index is never touched.
     rows = json.loads(manifest.read_text(encoding="utf-8"))
@@ -196,16 +210,18 @@ def stage(manifest: Path, assets: Path, output: Path) -> dict:
     accepted, withheld, keys = {}, {}, collections.defaultdict(set)
     for ident, alternatives in sorted(groups.items()):
         try:
-            editions = set()
+            pdf_editions, metadata_editions = set(), set()
             choices = []
             for row in alternatives:
                 partition = row["archive_partition"]
                 pdf_digest, md_digest = row["pdf_sha256"], row["metadata_sha256"]
                 pdf = pinned(assets / str(partition) / f"{ident}.pdf", pdf_digest, _MAX_PDF)
                 meta = pinned(assets / str(partition) / f"{ident}.json", md_digest, _MAX_METADATA)
-                editions.add((pdf_digest, md_digest))
+                pdf_editions.add(pdf_digest)
+                metadata_editions.add(md_digest)
                 choices.append((partition, pdf, meta))
-            if len(editions) != 1:
+            if len(pdf_editions) != 1 or (len(metadata_editions) > 1
+                    and not identical_parsed_metadata([raw for _, _, raw in choices])):
                 raise ValueError("cross-partition copies differ; needs manual reconciliation")
             partition, pdf, raw = max(choices, key=lambda entry: entry[0])
             case, message = build_historical(ident, partition, pdf, json.loads(raw)["raw_html"])
