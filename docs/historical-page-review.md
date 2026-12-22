@@ -167,3 +167,19 @@ one layout-only span containing footnotes and an inserted reporter page
 number. Keep reviewer decisions separately keyed by docket and discrepancy
 SHA-256, with the actual inspected source page. The docket never chooses a
 corrected string, fills in a review decision, or authorizes quotation.
+
+## Apply the eight scan-confirmed Godavari edits
+
+Run `python scripts/apply_godavari_scan_review.py OCR_TEXT OCR_RECEIPT DOCKET NEW_DRAFT`.
+Save the draft outside Git; it contains the review-only text. It pins the input
+OCR and requires each reviewed token to occur exactly once on its expected OCR
+line, with the exact column and matching discrepancy in the source-pinned docket.
+It records the prior and replacement tokens, scan region and links to the
+discrepancy and docket digests. It never takes replacement wording from JUDIS.
+A stale or ambiguous edit aborts the whole draft; existing output is not overwritten.
+
+Eight edits were visually verified against SCR PDF pages 2–5. They include
+printed word spelling/segmentation and correcting OCR readings of a fraction
+and year. The other 701 docket entries are untouched (mostly spacing); even
+an edited discrepancy can contain more than one issue. The result must not
+be treated as a complete independent review or cited as verified wording.
