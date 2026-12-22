@@ -43,7 +43,9 @@ With the optional ingest requirements, run
 The tool accepts only the exact pinned official PDF and pypdf 7.4.1. Keep both
 files outside Git. It records physical PDF page, printed ordinal, INSC year
 and serial, disposal date and SCR start/end pages for complete rows. It does
-not infer missing SCR values or stitch visually wrapped lines. Ambiguity,
+not infer missing SCR values. Version 2 reconstructs only one explicitly aligned
+regular range on adjacent lines of the same page, with a numbered final line
+and no evidence that the preceding line belongs to another row. Ambiguity,
 duplicates, page errors, and missing observed ordinals are recorded for review.
 
 The pinned 1,738-page file (two front-matter pages) yielded 20,467 full-field
@@ -51,3 +53,11 @@ candidates and 8,084 withheld rows. The 28,551 printed ordinals were all
 observed; that is extraction evidence for this snapshot, not national court
 coverage. The manifest does not authenticate judgment PDFs or wording and is
 not an input to the corpus importer.
+
+Version 2 produced 20,926 candidates, including 459 newly reconstructed rows.
+All 20,467 existing records remained unchanged. 7,624 supplemental rows and
+one invalid field combination remain withheld. Reconstructed records include
+the extraction line numbers and digest of both unmodified source lines; preserve
+the pinned PDF for independent verification. Next, verify supplemental notation
+separately and run an offline exact archive-to-register join, retaining conflict
+and absence reports without treating matches as text verification.
