@@ -35,3 +35,19 @@ Publish a versioned manifest with source and row digests, and refuse duplicate
 or incomplete keys. Keep identity review and successful body verification as
 independent, non-substitutable checks. Do not use unverified bulk extraction
 to admit cases or infer official court-wide coverage.
+
+## Run the full Phase II manifest
+
+With the optional ingest requirements, run
+`python scripts/build_official_annexure_manifest.py ANNEXURE.pdf NEW-MANIFEST.json`.
+The tool accepts only the exact pinned official PDF and pypdf 7.4.1. Keep both
+files outside Git. It records physical PDF page, printed ordinal, INSC year
+and serial, disposal date and SCR start/end pages for complete rows. It does
+not infer missing SCR values or stitch visually wrapped lines. Ambiguity,
+duplicates, page errors, and missing observed ordinals are recorded for review.
+
+The pinned 1,738-page file (two front-matter pages) yielded 20,467 full-field
+candidates and 8,084 withheld rows. The 28,551 printed ordinals were all
+observed; that is extraction evidence for this snapshot, not national court
+coverage. The manifest does not authenticate judgment PDFs or wording and is
+not an input to the corpus importer.
