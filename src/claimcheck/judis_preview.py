@@ -10,7 +10,14 @@ from urllib.parse import urlencode
 ROUTE = "/historical-citations/judis"
 TITLE = "Historical judgment draft"
 DIGEST = "701a8a5419680c73e11d13831c992ec5ac643a57b546dbd3c19f43f102d8a58b"
-IDS = {"2007 INSC 166": "28670", "2007 INSC 386": "28804", "2007 INSC 937": "29538"}
+EXPANDED_DIGEST = "bb35c1e4ecdace02bbabad1d8c5815afec75de2410b398cd0888752895d6398a"
+IDS = {
+    "2007 INSC 29": "31199", "2007 INSC 34": "28478", "2007 INSC 156": "28650",
+    "2007 INSC 166": "28670", "2007 INSC 171": "28608", "2007 INSC 176": "28661",
+    "2007 INSC 386": "28804", "2007 INSC 483": "28922", "2007 INSC 632": "29082",
+    "2007 INSC 937": "29538", "2008 INSC 95": "30176", "2008 INSC 184": "30354",
+    "2008 INSC 342": "30824", "2008 INSC 593": "31430",
+}
 IDENTITY = ("neutral", "decision_date", "archive_id")
 CAP = 256 * 1024
 
@@ -20,7 +27,7 @@ def read_preview(path: Path | None) -> dict:
         return {}
     with path.open("rb") as file:
         raw = file.read(CAP + 1)
-    if len(raw) > CAP or hashlib.sha256(raw).hexdigest() != DIGEST:
+    if len(raw) > CAP or hashlib.sha256(raw).hexdigest() not in {DIGEST, EXPANDED_DIGEST}:
         raise ValueError("JUDIS preview differs from the pinned artifact")
     return {row["neutral"]: row for row in json.loads(raw)["rows"]}
 
