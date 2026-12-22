@@ -50,9 +50,32 @@ def test_aligned_same_page_wrapped_and_adversarial_variants():
         [header, dated, preceding],  # never read into the following row
         [header, preceding, "", dated],  # do not reach past a non-adjacent line
         [header, "28543 " + preceding, dated],  # preceding line starts another row
-        [header, preceding.replace("[2013] 16", "[2013] SUPP. 16"), dated],
+        [header, preceding.replace("[2013] 16", "[2013] SUPPLEMENT 16"), dated],
         [header, preceding.lstrip(), dated],  # leading shift removes SCR column alignment
         [preceding, dated],  # no on-page column anchors
     ):
         candidates, held = pilot.summarize(list(pilot.parse_page("\n".join(bad), 1738)))
         assert not candidates and held
+
+
+def test_supplement_marker_and_volume_remain_distinct_from_regular():
+    normal = '100 CASE 1996-04-04 [1996] 1 1 14 1996 INSC 485'
+    supplement = normal.replace('[1996] 1', '[1996] SUPP. 1')
+    regular = list(pilot.parse_page(normal, 826))[0][0]
+    special, error = list(pilot.parse_page(supplement, 826))[0]
+    assert not error and special['scr_supplement_marker'] == 'SUPP.'
+    assert special['scr_volume'] == 1 and 'scr_supplement_marker' not in regular
+
+    header = f"{'S.No.':<92}{'Date of Disposal':<22}{'SCR Citation':<19}Neutral Citation"
+    first_half = " " * 114 + "[1962] SUPP. 2 496"
+    rest = f"{'1623 CASE':<92}{'1962-01-09':<22}{'554':<19}1962 INSC 1"
+    rows, held = pilot.summarize(list(pilot.parse_page(chr(10).join((header, first_half, rest)), 105)))
+    assert not held
+    assert (rows[0]['scr_supplement_marker'], rows[0]['scr_volume'], rows[0]['scr_first'], rows[0]['scr_last']) == ('SUPP.', 2, 496, 554)
+
+
+    vol_only = " " * 110 + "[1959] SUPP. 2"
+    pages = f"{'870 CASE':<92}{'1959-05-05':<22}{'1002 1011':<19}1959 INSC 55"
+    rows, held = pilot.summarize(list(pilot.parse_page(chr(10).join((header, vol_only, pages)), 56)))
+    assert not held
+    assert (rows[0]['scr_supplement_marker'], rows[0]['scr_volume'], rows[0]['scr_first'], rows[0]['scr_last']) == ('SUPP.', 2, 1002, 1011)
