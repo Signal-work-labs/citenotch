@@ -1,0 +1,189 @@
+{
+  "archive_id": "1952_1_674_682",
+  "pdf_sha256": "af0bef8d190318aec38fb09ff99576c3e0f34dd5f12a3dcbfce6d29fd7d62f90",
+  "ocr_sha256": "26bd3de8443881a54935ed224135912c8fbbe8ba7dbd4de2e18a4ba34218bc62",
+  "version": 1,
+  "reviews": [
+    {
+      "pdf_page": 3,
+      "line": 18,
+      "column": 1,
+      "before": "26th February, 1950",
+      "after": "26th February, 1950",
+      "kind": "date",
+      "decision": "confirmed",
+      "scan_rectangle": [
+        0.236,
+        0.47,
+        0.272,
+        0.03
+      ]
+    },
+    {
+      "pdf_page": 3,
+      "line": 22,
+      "column": 19,
+      "before": "Ghate(')",
+      "after": "Ghate(2)",
+      "kind": "case_reference_marker",
+      "decision": "corrected",
+      "scan_rectangle": [
+        0.37,
+        0.548,
+        0.203,
+        0.027
+      ]
+    },
+    {
+      "pdf_page": 3,
+      "line": 23,
+      "column": 4,
+      "before": "57 cases",
+      "after": "57 cases",
+      "kind": "count",
+      "decision": "confirmed",
+      "scan_rectangle": [
+        0.257,
+        0.568,
+        0.13,
+        0.028
+      ]
+    },
+    {
+      "pdf_page": 3,
+      "line": 25,
+      "column": 13,
+      "before": "52 of the detenus",
+      "after": "52 of the detenus",
+      "kind": "count",
+      "decision": "confirmed",
+      "scan_rectangle": [
+        0.315,
+        0.607,
+        0.253,
+        0.023
+      ]
+    },
+    {
+      "pdf_page": 4,
+      "line": 1,
+      "column": 22,
+      "before": "No. 1V ot 10",
+      "after": "No. IV of 1950",
+      "kind": "statute_identifier_roman_and_year",
+      "decision": "corrected",
+      "scan_rectangle": [
+        0.354,
+        0.086,
+        0.231,
+        0.023
+      ]
+    },
+    {
+      "pdf_page": 4,
+      "line": 8,
+      "column": 30,
+      "before": "17th day of July, 1950",
+      "after": "17th day of July, 1950",
+      "kind": "date",
+      "decision": "confirmed",
+      "scan_rectangle": [
+        0.509,
+        0.245,
+        0.273,
+        0.028
+      ]
+    },
+    {
+      "pdf_page": 4,
+      "line": 26,
+      "column": 33,
+      "before": "section 491",
+      "after": "section 491",
+      "kind": "statute",
+      "decision": "confirmed",
+      "scan_rectangle": [
+        0.561,
+        0.632,
+        0.152,
+        0.025
+      ]
+    },
+    {
+      "pdf_page": 4,
+      "line": 33,
+      "column": 1,
+      "before": "Article 166(1)",
+      "after": "Article 166(1)",
+      "kind": "statute",
+      "decision": "confirmed",
+      "scan_rectangle": [
+        0.151,
+        0.776,
+        0.18,
+        0.022
+      ]
+    },
+    {
+      "pdf_page": 6,
+      "line": 3,
+      "column": 23,
+      "before": "section 3[(43a) (a)]",
+      "after": "section 3[(43a) (a)]",
+      "kind": "statute",
+      "decision": "confirmed",
+      "scan_rectangle": [
+        0.414,
+        0.169,
+        0.269,
+        0.025
+      ]
+    },
+    {
+      "pdf_page": 8,
+      "line": 10,
+      "column": 14,
+      "before": "Order XIX, rule 3",
+      "after": "Order XIX, rule 3",
+      "kind": "roman_and_rule",
+      "decision": "confirmed",
+      "scan_rectangle": [
+        0.254,
+        0.284,
+        0.225,
+        0.027
+      ]
+    },
+    {
+      "pdf_page": 8,
+      "line": 16,
+      "column": 14,
+      "before": "Dhar(')",
+      "after": "Dhar(1)",
+      "kind": "case_reference_marker",
+      "decision": "corrected",
+      "scan_rectangle": [
+        0.271,
+        0.397,
+        0.114,
+        0.031
+      ]
+    },
+    {
+      "pdf_page": 8,
+      "line": 16,
+      "column": 4,
+      "before": "Rasik Lal",
+      "after": null,
+      "kind": "reporter_citation",
+      "decision": "held",
+      "scan_rectangle": [
+        0.147,
+        0.397,
+        0.122,
+        0.031
+      ],
+      "reason": "Separate reporter footnote is outside the bounded OCR body; inline name is not sufficient to reconstruct the full citation."
+    }
+  ]
+}
