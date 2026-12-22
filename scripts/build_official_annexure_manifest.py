@@ -22,20 +22,25 @@ LAST_ORDINAL = 28551  # final printed ordinal on PDF page 1738
 NEUTRAL = re.compile(r"(?P<year>19\d\d|20\d\d) INSC (?P<serial>[1-9]\d*)\s*$")
 ROW = re.compile(
     r"^\s*(?P<ordinal>[1-9]\d*)\s+.*?\s+(?P<date>\d{4}-\d{2}-\d{2})\s+"
-    r"\[(?P<reporter>\d{4})\]\s*(?P<vol>[1-9]\d*)\s+"
+    r"\[(?P<reporter>\d{4})\]\s*(?:(?P<supp>SUPP\.)\s+)?(?P<vol>[1-9]\d*)\s+"
     r"(?P<first>[1-9]\d*)\s+(?P<last>[1-9]\d*)\s+"
     + NEUTRAL.pattern
 )
 ORDINAL = re.compile(r"^\s*([1-9]\d*)\s+")
 
 
-# For a split REGULAR SCR range, the dated/numbered row supplies only the
+# For an explicitly formatted split SCR range, the dated/numbered row supplies only the
 # last page. Its directly preceding continuation supplies year/volume/first.
 SPLIT_END = re.compile(
     r"^\s*(?P<ordinal>[1-9]\d*)\s+.*?\s+(?P<date>\d{4}-\d{2}-\d{2})"
     r"[ \t]{2,}(?P<last>[1-9]\d*)[ \t]{2,}" + NEUTRAL.pattern
 )
-SPLIT_START = re.compile(r"\[(\d{4})\][ \t]+([1-9]\d*)[ \t]+([1-9]\d*)[ \t]*$")
+SPLIT_START = re.compile(r"\[(?P<reporter>\d{4})\][ \t]+(?:(?P<supp>SUPP\.)[ \t]+)?(?P<vol>[1-9]\d*)[ \t]+(?P<first>[1-9]\d*)[ \t]*$")
+SPLIT_SUPP_START = re.compile(r"\[(?P<reporter>\d{4})\][ \t]+(?P<supp>SUPP\.)[ \t]+(?P<vol>[1-9]\d*)[ \t]*$")
+SPLIT_SUPP_END = re.compile(
+    r"^\s*(?P<ordinal>[1-9]\d*)\s+.*?\s+(?P<date>\d{4}-\d{2}-\d{2})"
+    r"[ \t]{2,}(?P<first>[1-9]\d*)[ \t]+(?P<last>[1-9]\d*)[ \t]{2,}" + NEUTRAL.pattern
+)
 SUPPLEMENT = re.compile(r"\[\d{4}\]\s*SUPP\.", re.IGNORECASE)
 
 
@@ -48,16 +53,23 @@ def wrapped_metadata(lines, index, columns):
         return None
     end = SPLIT_END.fullmatch(lines[index])
     start = SPLIT_START.search(prior)
+    range_on_end = not (end and start)
+    if range_on_end:
+        end = SPLIT_SUPP_END.fullmatch(lines[index])
+        start = SPLIT_SUPP_START.search(prior)
     if not end or not start:
         return None
+    first_group = end if range_on_end else start
     if not (abs(end.start("date") - date_column) <= 4
-            and scr_column - 3 <= start.start() < neutral_column
-            and start.end(3) < neutral_column
+            and scr_column - (4 if start["supp"] else 3) <= start.start() < neutral_column
+            and start.end("vol" if range_on_end else "first") < neutral_column
+            and (not range_on_end or scr_column - 4 <= end.start("first") < end.start("last"))
             and scr_column <= end.start("last") < neutral_column
             and abs(end.start("year") - neutral_column) <= 4):
         return None
-    canonical = (f"{end['ordinal']} VERIFIED-COLUMNS {end['date']} [{start[1]}] "
-                 f"{start[2]} {start[3]} {end['last']} {end['year']} INSC {end['serial']}")
+    supplement = start["supp"] + " " if start["supp"] else ""
+    canonical = (f"{end['ordinal']} VERIFIED-COLUMNS {end['date']} [{start['reporter']}] "
+                 f"{supplement}{start['vol']} {first_group['first']} {end['last']} {end['year']} INSC {end['serial']}")
     return ROW.fullmatch(canonical)
 
 
@@ -101,6 +113,8 @@ def parse_page(lines: str, page: int):
         record.update(decision_date=match["date"], reporter_year=int(match["reporter"]),
                       scr_volume=int(match["vol"]), scr_first=int(match["first"]),
                       scr_last=int(match["last"]))
+        if match["supp"]:
+            record["scr_supplement_marker"] = match["supp"]
         yield record, None
 
 
@@ -125,7 +139,7 @@ def main():
     if len(source) > LIMIT or hashlib.sha256(source).hexdigest() != PINNED_SHA:
         cli.error("SCI annexure digest or size mismatch")
     if pypdf.__version__ != "7.4.1":
-        cli.error("Manifest v2 requires pypdf 7.4.1")
+        cli.error("Manifest v3 requires pypdf 7.4.1")
     pdf = pypdf.PdfReader(io.BytesIO(source))
     if len(pdf.pages) != PAGE_COUNT:
         cli.error("Unexpected annexure page count")
@@ -138,7 +152,7 @@ def main():
         except Exception as error:
             page_errors.append({"pdf_page": page, "reason": type(error).__name__})
     complete, held = summarize(probed)
-    summary = {"version": 2, "source_url": SOURCE, "source_sha256": PINNED_SHA,
+    summary = {"version": 3, "source_url": SOURCE, "source_sha256": PINNED_SHA,
                "pypdf": pypdf.__version__, "pdf_pages": PAGE_COUNT,
                "scope": "machine-extracted identity candidates only; not court completeness or quote validation",
                "complete_fields_by_year": dict(sorted(Counter(row["decision_year"] for row in complete).items())),

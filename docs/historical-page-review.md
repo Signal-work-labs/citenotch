@@ -61,3 +61,13 @@ the extraction line numbers and digest of both unmodified source lines; preserve
 the pinned PDF for independent verification. Next, verify supplemental notation
 separately and run an offline exact archive-to-register join, retaining conflict
 and absence reports without treating matches as text verification.
+
+Version 3 retains the literal `scr_supplement_marker: "SUPP."` alongside
+`scr_volume`. A supplement cannot be treated as the regular volume with the
+same number. The aligned continuation check accepts both observed split
+shapes. The pinned replay recovered 7,623 supplemental rows and retained every
+one of the 20,926 previous candidate objects unchanged, with no page errors.
+Two rows remain held: 1972 INSC 93 has a reversed printed range; 2003 INSC 519
+uses an unsupported supplemental layout. An archive join must compare full
+citation identity, including the supplement marker, and independently check
+judgment text before any admission.
