@@ -183,3 +183,38 @@ printed word spelling/segmentation and correcting OCR readings of a fraction
 and year. The other 701 docket entries are untouched (mostly spacing); even
 an edited discrepancy can contain more than one issue. The result must not
 be treated as a complete independent review or cited as verified wording.
+
+### Two additional 1952 scan layouts (review only)
+
+On a Mac with Swift, PDFKit and Vision:
+
+```sh
+swift scripts/recover_reviewed_scr_pilot.swift [--local-directory existing-dir] scr-1952-513.pdf scr-1952-674.pdf
+```
+
+Replace the bracketed argument with an existing local directory option or omit it.
+Inputs are local PDF files only. There is no network access, fuzzy match,
+automatic correction or importer integration. The command emits one JSON receipt
+per batch (up to 12 input paths) to stdout and exits 2 if any input is held;
+successful and held entries remain individually visible. Optional OCR drafts
+are not sent to stdout, and the operation refuses to overwrite existing
+drafts. Use a new Git-ignored folder for each run where drafts are needed.
+
+| Edition | Identity in SCI Phase II register | Visually bounded printed body | Review draft on Mac |
+|---|---|---|---|
+| [1952] 1 SCR 513 | 1952 INSC 13; annexure physical page 10, row 120 | Physical pages 2–6; starts with Mukherjea J., ends before editor's repeated result | 202 OCR lines, 1,760 whitespace-delimited tokens |
+| [1952] 1 SCR 674 | 1952 INSC 36; annexure physical page 11, row 143 | Physical pages 3–9; starts with Bose J. after dated delivery label, ends before reporter metadata | 266 OCR lines, 2,302 whitespace-delimited tokens |
+
+The inputs are members of the [Supreme Court open-data archive](https://github.com/vanga/indian-supreme-court-judgments/blob/main/opendata/docs/dataset.md), 1952 partition, English PDF TAR.
+The [official annexure](https://cdnbbsr.s3waas.gov.in/s3ec0490f1f4972d133619a60c30f3559e/documents/notices-circulars/27092023_103142.pdf)
+confirms identity, not text. Physical PDF pages and top-left crop fractions are
+recorded per source, with separate source, whole-draft and per-page SHA-256
+digests and Vision/OS version. Marginal captions, folios, headnotes, separate
+footnotes and the reporter's closing notation are outside the chosen body
+regions. The result is deliberately **not** a complete transcription of the
+edition or a verified text: for example, the first line of physical page 4
+of 1952 INSC 36 prints `No. IV of 1950`; this run rendered that reference
+as `No. 1V ot 10`. No correction was applied. Exact word, punctuation and
+number checks against the scans (and independent review) are required before
+any quotation or index admission. Other editions remain held; these crops
+must not be extrapolated to them.
