@@ -71,3 +71,29 @@ Two rows remain held: 1972 INSC 93 has a reversed printed range; 2003 INSC 519
 uses an unsupported supplemental layout. An archive join must compare full
 citation identity, including the supplement marker, and independently check
 judgment text before any admission.
+
+## Offline archive-to-register reconciliation
+
+Run `PYTHONPATH=src python scripts/reconcile_official_archive.py BULK_CACHE VERSION_3_MANIFEST NEW_REPORT --manifest-sha256 PINNED_MANIFEST_DIGEST`.
+Keep reports and source assets outside Git. The extractor checks all 75 metadata
+TAR checksums and member counts against their receipts. It does not open the
+judgment PDFs. A matched identity requires the exact INSC number, disposal
+date and SCR first-page citation, with supplement volumes kept separate.
+Cross-partition copies must have identical parsed fields (including the
+archive party string), and no other archive ID may claim the neutral citation.
+Party and case-number equality against the *official* source is not checked:
+those fields are not present in the v3 manifest.
+
+The pinned run checks 43,501 members: 28,464 distinct archive IDs match, two
+refer to still-withheld official rows, 138 do not yield comparable archive
+metadata, 9,690 are outside the date scope, and 52 have post-2013 archive
+year disagreements that are not evaluated as register conflicts. One
+nonstandard metadata filename is explicitly reported, not interpreted.
+85 complete official rows have no neutral claim in recognized archive
+metadata; 82 are from 1950–51, before the first cached partition. The remaining
+three are from 1961, 1994 and 1997. This is a comparison of specified sources,
+not evidence that the remaining court judgments do not exist.
+
+Next, take only independently reviewed identity matches and verify printed
+judgment boundaries and quotation text. Keep this transport report out of the
+production corpus; no status in it authorizes admission.
