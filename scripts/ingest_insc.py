@@ -63,6 +63,23 @@ def parse_metadata(raw_html: str) -> dict | None:
     return meta
 
 
+# Running SCR folios observed in scanned archive PDFs. They emerge as
+# standalone lines during extraction but can survive as words inside a
+# sentence after layout joining. Require the full reporter title plus a
+# printed page number or bracketed reporter year, not the title alone.
+_SCR_RUNNING_FOLIO = re.compile(
+    r"\b[1-9]\d{2,3}[ \t]+SUPREME[ \t]+COURT[ \t]+REPORTS[ \t]+[Il]{1,2}\d{3}[Il1]\b|"
+    r"\bSUPREME\s+COURT\s+REPORTS[ \t]+"
+    r"(?:[1-9]\d{1,3}\b|[\[({][ \t]*[12Il][09OG][0-9OGIl]{2}(?:[\])}J]|1(?=[ \t])))",
+    re.IGNORECASE,
+)
+
+
+def has_scr_running_folio(body: str) -> bool:
+    """Flag extracted text for review, without trying to repair or remove it."""
+    return bool(_SCR_RUNNING_FOLIO.search(body))
+
+
 def clean_judgment(pages: list[str], *, start_pattern: re.Pattern[str] = _START) -> str | None:
     """The Court's own text as blank-line separated paragraphs, or None if the headnote boundary is not found."""
     pages, notes = [p.partition("\f")[0] for p in pages], [p.partition("\f")[2] for p in pages]
@@ -249,6 +266,8 @@ def build(job: tuple[str, bytes, str]) -> tuple[str, dict | None, str, tuple]:
         text = recover_scr_judgement(pages)
     if text is None:
         return case_id, None, "no judgment marker (headnotes cannot be separated)", mined
+    if meta["year"] < 2007 and has_scr_running_folio(text):
+        return case_id, None, "possible SCR running folio within judgment text", mined
     if len(text.split()) < MIN_WORDS:
         return case_id, None, "too little text", mined
     case = {"id": case_id, **meta, "court": "Supreme Court of India", "text": text, "source": BASE, "license": "CC-BY-4.0"}

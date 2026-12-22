@@ -123,3 +123,11 @@ def test_reordered_ocr_and_next_case_same_page():
     assert historical.historical_body([EDITORIAL, opening, next_case], day)[0] is None
     assert historical.historical_body([opening, close + "\n" + next_case, "later page"], day)[0] is None
     assert historical.historical_body([opening, close + "\n" + next_case + "\n" + close], day)[0] is None
+
+
+def test_historical_build_withholds_running_folio_after_body_pass(monkeypatch):
+    monkeypatch.setattr(historical, "pdf_pages", lambda _: [REASONING])
+    marked = REASONING + "The clause 768 SUPREME COURT REPORTS [1952) applies."
+    monkeypatch.setattr(historical, "historical_body", lambda *_: (marked, "bounded"))
+    record, reason = historical.build_historical("1954_1_117_120", 1953, b"%PDF-", METADATA)
+    assert record is None and "running folio" in reason

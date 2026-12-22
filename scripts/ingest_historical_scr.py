@@ -11,7 +11,7 @@ from pathlib import Path
 
 from claimcheck.corpus import ARCHIVE
 from claimcheck.extract import find_citations
-from ingest_insc import MIN_WORDS, _START, clean_judgment, parse_metadata, pdf_pages
+from ingest_insc import MIN_WORDS, _START, clean_judgment, has_scr_running_folio, parse_metadata, pdf_pages
 
 _ID = re.compile(r"(195[0-9])_([1-9][0-9]{0,2})_([1-9][0-9]{0,5})_([1-9][0-9]{0,5})")
 _SHA = re.compile(r"[0-9a-f]{64}")
@@ -162,6 +162,8 @@ def build_historical(case_id: str, partition: int, pdf: bytes, raw_html: str) ->
     body, reason = historical_body(pages, decision)
     if not body or len(body.split()) < MIN_WORDS:
         return None, reason if not body else "too little safely delimited judgment text"
+    if has_scr_running_folio(body):
+        return None, "possible SCR running folio within judgment text"
     return {
         "id": case_id, **meta, "court": "Supreme Court of India", "text": body,
         "source": ARCHIVE, "license": "CC-BY-4.0", "archive_partition": partition,

@@ -129,3 +129,33 @@ def test_scr_recovery_withholds_scan_when_margin_labels_can_contaminate_quotes(m
     (tmp_path / "case.json").write_text(json.dumps(unsafe))
     report = Verifier(Corpus.from_dir(tmp_path)).check_text(quote).to_dict()
     assert report["findings"][0]["status"] == "verified"
+
+
+def test_scanned_scr_running_folio_detects_observed_shapes():
+    for fragment in (
+        "said this S.C.R. SUPREME COURT REPORTS 767 before continuing",
+        "earlier 768 SUPREME COURT REPORTS [1952) the Court",
+        "concerns the 850 SUPREME COURT REPORTS ll975l 3 s.c.R. Tribunal",
+        "means an SUPREME COURT REPORTS [l9G3J electric device",
+        "to the post H SUPREME COURT REPORTS [20061 I S.C.R. Inspector",
+    ):
+        assert ingest.has_scr_running_folio(fragment)
+    assert not ingest.has_scr_running_folio("The Supreme Court Reports are cited by counsel.")
+    assert not ingest.has_scr_running_folio("We refer to [1994] 2 S.C.R. 328.")
+
+
+def test_archive_build_withholds_old_folio_without_rewriting(monkeypatch):
+    reasoning = ("The parties raised a genuine objection before the hearing. " * 60).strip()
+    marked = reasoning + " The order H SUPREME COURT REPORTS [1994) applies."
+    monkeypatch.setattr(ingest, "pdf_pages", lambda _: ["source page"])
+    monkeypatch.setattr(ingest, "clean_judgment", lambda _: marked)
+    monkeypatch.setattr(ingest, "parse_metadata", lambda _: {"year": 1994})
+    _, record, why, _ = ingest.build(("fake", b"", ""))
+    assert record is None and "running folio" in why
+    monkeypatch.setattr(ingest, "clean_judgment", lambda _: reasoning)
+    _, record, _, _ = ingest.build(("fake", b"", ""))
+    assert record["text"] == reasoning
+    monkeypatch.setattr(ingest, "clean_judgment", lambda _: marked)
+    monkeypatch.setattr(ingest, "parse_metadata", lambda _: {"year": 2025})
+    _, record, _, _ = ingest.build(("fake", b"", ""))
+    assert record["text"] == marked
