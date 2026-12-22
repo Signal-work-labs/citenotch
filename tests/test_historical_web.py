@@ -1,0 +1,112 @@
+import json
+import runpy
+import sqlite3
+import threading
+from urllib.parse import urlencode
+
+import pytest
+
+from claimcheck import Corpus
+from claimcheck.accounts import Accounts
+from claimcheck.corpus import Case
+from claimcheck.historical_catalog import APP_ID, VERSION
+from claimcheck.web import make_server
+from test_web import Site, PASSWORD
+from pathlib import Path
+
+
+@pytest.fixture
+def catalog(tmp_path):
+    script = Path(__file__).parents[1]/"scripts/historical_citation_catalog.py"
+    schema = runpy.run_path(str(script))["SCHEMA"]
+    file = tmp_path/"metadata.catalog.sqlite3"
+    with sqlite3.connect(file) as db:
+        db.execute(f"PRAGMA application_id={APP_ID}")
+        db.execute(f"PRAGMA user_version={VERSION}")
+        db.executescript(schema)
+        summary = {"catalog_entries": 16, "first_decision_date": "1952-03-07", "last_decision_date": "1952-03-07"}
+        db.execute("INSERT INTO catalog_meta VALUES (?,?)",("summary",json.dumps(summary)))
+        db.executemany("INSERT INTO citations VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",[
+            (f"1952 INSC {i}", "1952-03-07", 1952,1952,"SUPP." if i==1 else "",1,512+i,519+i,
+             10,100+i,f"1952_1_{512+i}_{519+i}",'[{"partition":1952}]') for i in range(1,17)
+        ])
+    return file
+
+
+@pytest.fixture
+def app(tmp_path,catalog):
+    cases = Corpus([Case("local-fixture","Separate check",["2025 insc 15"],"SC",2025,"Synthetic body text.")])
+    site = Site.__new__(Site)
+    site.accounts = Accounts(tmp_path/"history-accounts.db")
+    site.accounts.use_link(site.accounts.make_link("viewer@example.test"),PASSWORD)
+    site.server = make_server(("127.0.0.1",0),cases,site.accounts,historical_catalog=catalog)
+    threading.Thread(target=site.server.serve_forever,daemon=True).start()
+    site.url=f"http://127.0.0.1:{site.server.server_port}"
+    cookie=site.sign_in("viewer@example.test")
+    yield site, cookie
+    site.server.shutdown()
+    site.server.server_close()
+
+
+ROUTE="/historical-citations"
+
+
+def test_catalog_requires_signin_and_is_discoverable(app):
+    site,cookie=app
+    assert site.call(ROUTE)[0] == 303
+    assert f'href="{ROUTE}"' in site.call("/",cookie=cookie)[1]
+    code,body,headers=site.call(ROUTE,cookie=cookie)
+    assert code==200 and "Citation metadata only" in body and "cannot verify quotes" in body
+    assert 'aria-current="page">Historical citations' in body
+    assert headers["Cache-Control"] == "no-store"
+    assert "16 matches" in body
+
+
+@pytest.mark.parametrize("kind,value,contains",[
+    ("neutral","1952 INSC 1","[1952] SUPP. 1 SCR 513"),
+    ("scr","[1952] 1 SCR 514","1952 INSC 2"),
+    ("date","1952-03-07","of 16 exact matches"),
+    ("year","1952","of 16 exact matches"),
+    ("neutral","1952 INSC 30","No exact match"),
+])
+def test_catalog_exact_search_and_scope(app,kind,value,contains):
+    site,cookie=app
+    code,body,_=site.call(ROUTE+"?"+urlencode({"kind":kind,"q":value}),cookie=cookie)
+    assert code==200 and contains in body
+    assert "Synthetic body text." not in body
+    if "No exact" not in contains:
+        assert "Open SCI register, PDF page 10" in body
+
+
+def test_catalog_bounded_page_and_malformed_queries(app):
+    site,cookie=app
+    code,body,_=site.call(ROUTE+"?kind=year&q=1952&page=2",cookie=cookie)
+    assert code==200 and "Showing 16–16 of 16 exact matches" in body
+    assert 'rel="prev"' in body and 'rel="next"' not in body
+    for query in ("kind=year&q=1952&page=2001","kind=year&q=1952&q=1953",
+                  "path=%2Fetc%2Fpasswd","kind=date&q=1952-02-31",
+                  "kind=neutral&q=1952+INSC+1%27+OR+1%3D1"):
+        code,body,_=site.call(ROUTE+"?"+query,cookie=cookie)
+        assert code==400 and "of 16 exact matches" not in body
+
+
+def test_missing_and_corrupt_catalog_do_not_stop_verifier(app,catalog):
+    site,cookie=app
+    catalog.unlink()
+    for content in (None,b"not sqlite"):
+        if content:
+            catalog.write_bytes(content)
+        code,body,_=site.call(ROUTE,cookie=cookie)
+        assert code==503 and "Catalog unavailable" in body and str(catalog) not in body
+        assert site.call("/health")[0]==200 and site.call("/",cookie=cookie)[0]==200
+
+
+def test_unconfigured_catalog_explains_missing(tmp_path):
+    site=Site(tmp_path)
+    try:
+        cookie=site.sign_in("junior@firm.in")
+        code,body,_=site.call(ROUTE,cookie=cookie)
+        assert code==200 and "not enabled" in body and 'name="q"' not in body
+    finally:
+        site.server.shutdown()
+        site.server.server_close()

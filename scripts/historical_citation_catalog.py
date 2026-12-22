@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter, defaultdict
-from datetime import date
 from hashlib import sha256
 import json
 import os
@@ -13,13 +12,11 @@ import sqlite3
 import tempfile
 from contextlib import closing
 
-APP_ID = 0x434E4354  # CNCT, not a judgment corpus
-VERSION = 1
-SCOPE = "Metadata only: exact citation/date reconciliation, not text or quote verification."
-NEUTRAL = re.compile(r"(19[5-9][0-9]|200[0-9]|201[0-3]) INSC ([1-9][0-9]{0,5})")
-SCR = re.compile(r"\[([0-9]{4})\] (SUPP\. )?([1-9][0-9]{0,4}) SCR ([1-9][0-9]{0,5})")
+from claimcheck.historical_catalog import (
+    APP_ID, NEUTRAL, SCOPE, VERSION, parse_iso_date, read_catalog, require_path,
+)
+
 HASH = re.compile(r"[0-9a-f]{64}")
-CATALOG_SUFFIX = ".catalog.sqlite3"
 
 SCHEMA = """
 CREATE TABLE catalog_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
@@ -51,13 +48,6 @@ def digest_json(path, expected, limit):
             raise ValueError("duplicate keys in source JSON")
         return result
     return json.loads(raw, object_pairs_hook=unique)
-
-
-def parse_iso_date(value):
-    parsed = date.fromisoformat(value)
-    if parsed.isoformat() != value:
-        raise ValueError("expected exact YYYY-MM-DD date")
-    return parsed
 
 
 def check_receipts(cache, manifest, join, manifest_digest):
@@ -126,11 +116,6 @@ def catalog_entries(official, rows, partitions):
                json.dumps(copies, sort_keys=True, separators=(",", ":")))
 
 
-def require_path(path):
-    if not path.name.endswith(CATALOG_SUFFIX):
-        raise ValueError(f"catalog file must end in {CATALOG_SUFFIX}")
-
-
 def build(args):
     require_path(args.output)
     if args.output.exists() or args.output.is_symlink():
@@ -170,60 +155,6 @@ def build(args):
                 raise ValueError("catalog integrity check failed")
         os.link(path, args.output)  # Complete artifact published atomically, never overwrite.
     return {"catalog_bytes": args.output.stat().st_size, **info}
-
-
-def query(db, args):
-    if args.neutral:
-        value = " ".join(args.neutral.upper().split())
-        if not NEUTRAL.fullmatch(value):
-            raise ValueError("expected exact historical neutral citation, e.g. 1952 INSC 13")
-        where, params = "neutral = ?", (value,)
-    elif args.scr:
-        value = " ".join(args.scr.upper().split())
-        match = SCR.fullmatch(value)
-        if not match:
-            raise ValueError("expected exact SCR citation, e.g. [1952] 1 SCR 513 or [1963] SUPP. 1 SCR 5")
-        year, supplement, volume, first = match.groups()
-        where, params = ("reporter_year = ? AND supplement = ? AND volume = ? AND first_page = ?",
-                         (int(year), (supplement or "").strip(), int(volume), int(first)))
-    elif args.date:
-        value = parse_iso_date(args.date).isoformat()
-        where, params = "decision_date = ?", (value,)
-    elif args.year is not None:
-        if not 1950 <= args.year <= 2013:
-            raise ValueError("decision year outside official register coverage")
-        where, params = "decision_year = ?", (args.year,)
-    else:
-        raise ValueError("query required")
-    if not 1 <= args.limit <= 100 or not 0 <= args.offset <= 30_000:
-        raise ValueError("pagination outside supported range")
-    matching = db.execute(f"SELECT count(*) FROM citations WHERE {where}", params).fetchone()[0]
-    rows = []
-    for r in db.execute(f"SELECT * FROM citations WHERE {where} ORDER BY decision_date,neutral LIMIT ? OFFSET ?",
-                        (*params, args.limit, args.offset)):
-        row = dict(r)
-        row["archive_copies"] = json.loads(row["archive_copies"])
-        row["scr"] = f"[{row['reporter_year']}] " + (
-            f"{row['supplement']} " if row["supplement"] else "") + f"{row['volume']} SCR {row['first_page']}"
-        rows.append(row)
-    return {"scope": SCOPE, "eligible_for_quote_or_text_verification": False,
-            "matching": matching, "offset": args.offset, "rows": rows}
-
-
-def read_catalog(args):
-    require_path(args.catalog)
-    uri = args.catalog.resolve(strict=True).as_uri()
-    with closing(sqlite3.connect(uri + "?mode=ro&immutable=1", uri=True)) as db:
-        db.execute("PRAGMA trusted_schema=OFF")
-        db.execute("PRAGMA query_only=ON")
-        if (db.execute("PRAGMA application_id").fetchone()[0] != APP_ID
-                or db.execute("PRAGMA user_version").fetchone()[0] != VERSION):
-            raise ValueError("not a supported citation metadata catalog")
-        db.row_factory = sqlite3.Row
-        if args.action == "summary":
-            info = json.loads(db.execute("SELECT value FROM catalog_meta WHERE key='summary'").fetchone()[0])
-            return {"catalog_bytes": args.catalog.stat().st_size, **info}
-        return query(db, args)
 
 
 def main():
