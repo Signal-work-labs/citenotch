@@ -117,3 +117,28 @@ identity match. A synthetic clean control exercises the pass path; no real
 source in this sample could defensibly pass. Next, use source-page review to
 establish the precise heading/end conventions in one historical band at a
 time; do not broaden acceptance based on rough positional OCR alone.
+
+## One visually adjudicated body recovery: Godavari Parulekar
+
+Use `swift scripts/recover_godavari_review.swift SCR_PDF` on macOS with
+PDFKit and Vision. The script accepts only the pinned six-page Dattam SCR
+edition of [1953] 1 SCR 210 / 1952 INSC 63 (archive partition 1953). The
+[official JUDIS copy](https://api.sci.gov.in/jonew/judis/1093.pdf) corroborates
+where the disposition ends but is a different edition, not an input.
+
+The reviewed body rectangles are PDF pages 2–6. Page 1 is a headnote/jurisdiction
+page; the part of page 6 following the actual disposition contains a reporter's
+summary, agent information and the start of a different case. The old scan's
+running headers, marginalia and separate footnotes are not included; inline
+footnote marks can still be misread. Vision revision 3 returned 164 lines and
+1,409 whitespace-delimited tokens on the observed Mac. Consecutive runs
+produced the same SHA-256 for the local OCR. The alternate JUDIS edition and
+two unrelated 1952 SCR PDFs were refused as expected.
+
+The tool outputs only receipts by default. To inspect the extracted text,
+use `--local-ocr NEW_TEXT_FILE` and keep that file outside Git. The output
+retains the engine's wording and line breaks without rewriting them. Real
+word-level OCR errors remain, so no output is quote-ready, human-certified,
+or suitable for corpus admission. Do not reuse coordinates on another
+edition. Before any admission, review each page word-for-word against its
+source and record a separate independent verification.
