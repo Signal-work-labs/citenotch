@@ -142,3 +142,28 @@ word-level OCR errors remain, so no output is quote-ready, human-certified,
 or suitable for corpus admission. Do not reuse coordinates on another
 edition. Before any admission, review each page word-for-word against its
 source and record a separate independent verification.
+
+## Compare the two Godavari editions without correcting either
+
+With the existing pinned OCR text and receipt and the pinned JUDIS PDF:
+`python scripts/compare_godavari_editions.py OCR_TEXT OCR_RECEIPT JUDIS_PDF NEW_DOCKET`.
+Keep the docket outside Git: the individual entries contain small source text
+segments. The comparator checks the source digests and bounds JUDIS independently
+from page 2's judgment opening to page 4's operative dismissal. It preserves
+separate coordinates: SCR region OCR line numbers and JUDIS extraction line
+numbers are not printed line numbers. Low global similarity causes refusal;
+local spans without surrounding anchors are explicitly marked uncertain.
+
+The source-pinned run aligned 1,684 SCR tokens and 1,719 JUDIS tokens at
+93.21% token similarity. There were 623 spacing or linebreak differences,
+39 substitutions/segmentation differences, 30 punctuation differences, and 17
+spans present in only one edition. Of these 709 entries, 39 were marked
+uncertain. Spacing dominates because the two editions wrap lines differently;
+these entries are not 709 substantive differences.
+
+A six-entry visual spot check against the scan found three SCR OCR errors,
+two secondary-edition transcriptions that disagreed with the SCR print, and
+one layout-only span containing footnotes and an inserted reporter page
+number. Keep reviewer decisions separately keyed by docket and discrepancy
+SHA-256, with the actual inspected source page. The docket never chooses a
+corrected string, fills in a review decision, or authorizes quotation.
