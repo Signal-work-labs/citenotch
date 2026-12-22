@@ -105,6 +105,28 @@ there, so nobody can sign up with someone else's address. Each user may attempt 
 There is no two-factor sign-in for password accounts yet.
 Serve it behind HTTPS. Briefs are not stored by the web checker. Its optional audit log records user IDs and aggregate check outcomes, not citation text or document fingerprints. Existing audit files and backups are unchanged; protect or retire them according to your retention policy. The separate CLI audit still records detailed findings.
 
+### Optional historical judgment draft preview
+
+The historical catalog can link to three separate, **review-only** Supreme Court
+JUDIS transcriptions (2007 INSC 166, 386, and 937). These drafts do not improve or
+participate in quote verification. Held cases have no preview. Each draft labels
+physical source pages and links back to the official PDF; rely on the source, not
+the transcription, when quoting.
+
+Locally, with the pinned official JUDIS pilot outputs and its pinned Python
+dependencies already available, run:
+
+```sh
+python scripts/build_judis_preview.py /path/to/judis-2007-reviewed-results /path/to/new-preview.json
+```
+
+The command expects a new filename and checks the pilot receipt and all three
+draft and page digests. Supply the separate output via the web command's
+`--historical-judis-preview` option, alongside `--historical-catalog`. Mount it
+read-only in container installs; neither file is the quote corpus. The app
+accepts only the exact built artifact. Missing or changed files do not break
+catalog search or brief checking. Do not commit the artifact or source PDFs.
+
 ## What it checks
 
 For every full case citation, either `Party v. Party, 123 Reporter 456 (Court Year)` or Indian (`2026 INSC 668`,

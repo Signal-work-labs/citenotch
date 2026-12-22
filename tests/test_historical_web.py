@@ -110,3 +110,66 @@ def test_unconfigured_catalog_explains_missing(tmp_path):
     finally:
         site.server.shutdown()
         site.server.server_close()
+
+
+def test_review_only_pilot_requires_exact_catalog_identity_and_signin(tmp_path, catalog, monkeypatch):
+    import hashlib
+    from claimcheck import judis_preview
+
+    with sqlite3.connect(catalog) as db:
+        db.execute("INSERT INTO citations VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", (
+            "2007 INSC 166", "2007-02-20", 2007, 2007, "", 2, 862, 875, 101, 789,
+            "2007_2_862_875", '[{"partition":2007}]'))
+    raw = json.dumps({"rows": [{
+        "neutral": "2007 INSC 166", "decision_date": "2007-02-20", "archive_id": "2007_2_862_875",
+        "scr_register_page": 101, "scr_register_ordinal": 789,
+        "pages": [{"pdf_page": 1, "first_line": 8, "last_line": 9, "text": "<script>unsafe</script>\nDisposition."}],
+    }]}).encode()
+    monkeypatch.setattr(judis_preview, "DIGEST", hashlib.sha256(raw).hexdigest())
+    artifact = tmp_path / "preview.json"
+    artifact.write_bytes(raw)
+    site = Site.__new__(Site)
+    site.accounts = Accounts(tmp_path / "preview-accounts.db")
+    site.accounts.use_link(site.accounts.make_link("viewer@example.test"), PASSWORD)
+    site.server = make_server(("127.0.0.1", 0), Corpus([]), site.accounts,
+                              historical_catalog=catalog, historical_judis_preview=artifact)
+    threading.Thread(target=site.server.serve_forever, daemon=True).start()
+    site.url = f"http://127.0.0.1:{site.server.server_port}"
+    url = judis_preview.preview_url("2007 INSC 166")
+    search = ROUTE + "?kind=neutral&q=2007+INSC+166"
+    try:
+        assert site.call(url)[0] == 303
+        cookie = site.sign_in("viewer@example.test")
+        code, content, headers = site.call(url, cookie=cookie)
+        assert code == 200 and "Not verified for quotations." in content
+        assert "Official PDF page 1" in content and "28670.pdf" in content
+        assert "&lt;script&gt;unsafe&lt;/script&gt;" in content and "<script>unsafe" not in content
+        assert headers["Cache-Control"] == "no-store"
+        assert url in site.call(search, cookie=cookie)[1]
+        assert site.call(judis_preview.preview_url("2007 INSC 607"), cookie=cookie)[0] == 404
+        assert site.call(url + "&path=%2Fetc%2Fpasswd", cookie=cookie)[0] == 400
+        with sqlite3.connect(catalog) as db:
+            db.execute("UPDATE citations SET register_ordinal=790 WHERE neutral='2007 INSC 166'")
+        assert url not in site.call(search, cookie=cookie)[1]
+        assert site.call(url, cookie=cookie)[0] == 404
+        artifact.write_bytes(raw + b" ")
+        assert site.call(url, cookie=cookie)[0] == 503
+        assert site.call(search, cookie=cookie)[0] == 200
+        artifact.unlink()
+        code, content, _ = site.call(url, cookie=cookie)
+        assert code == 503 and str(artifact) not in content
+        assert site.call("/health")[0] == 200
+    finally:
+        site.server.shutdown()
+        site.server.server_close()
+
+
+def test_judis_preview_without_sidecar(tmp_path):
+    from claimcheck.judis_preview import preview_url
+    site = Site(tmp_path)
+    try:
+        cookie = site.sign_in("boss@firm.in")
+        assert site.call(preview_url("2007 INSC 166"), cookie=cookie)[0] == 404
+    finally:
+        site.server.shutdown()
+        site.server.server_close()
