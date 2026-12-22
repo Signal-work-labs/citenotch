@@ -89,7 +89,9 @@ def historical_body(path: Path | None, raw_query: str) -> tuple[int, str]:
     try:
         if len(raw_query) > 480:
             raise ValueError("query too long")
-        fields = parse_qs(raw_query, keep_blank_values=True, strict_parsing=True, max_num_fields=3)
+        # Python 3.10 strict parsing treats a bare empty query as an invalid field.
+        fields = (parse_qs(raw_query, keep_blank_values=True, strict_parsing=True, max_num_fields=3)
+                  if raw_query else {})
         if set(fields) - {"kind", "q", "page"} or any(len(v) != 1 for v in fields.values()):
             raise ValueError("invalid filters")
         kind = fields.get("kind", ["neutral"])[0]
