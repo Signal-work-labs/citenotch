@@ -29,8 +29,44 @@ ROW = re.compile(
 ORDINAL = re.compile(r"^\s*([1-9]\d*)\s+")
 
 
+# For a split REGULAR SCR range, the dated/numbered row supplies only the
+# last page. Its directly preceding continuation supplies year/volume/first.
+SPLIT_END = re.compile(
+    r"^\s*(?P<ordinal>[1-9]\d*)\s+.*?\s+(?P<date>\d{4}-\d{2}-\d{2})"
+    r"[ \t]{2,}(?P<last>[1-9]\d*)[ \t]{2,}" + NEUTRAL.pattern
+)
+SPLIT_START = re.compile(r"\[(\d{4})\][ \t]+([1-9]\d*)[ \t]+([1-9]\d*)[ \t]*$")
+SUPPLEMENT = re.compile(r"\[\d{4}\]\s*SUPP\.", re.IGNORECASE)
+
+
+def wrapped_metadata(lines, index, columns):
+    if index == 0 or columns is None:
+        return None
+    date_column, scr_column, neutral_column = columns
+    prior = lines[index - 1]
+    if ORDINAL.match(prior) or " INSC " in prior or re.search(r"\d{4}-\d{2}-\d{2}", prior):
+        return None
+    end = SPLIT_END.fullmatch(lines[index])
+    start = SPLIT_START.search(prior)
+    if not end or not start:
+        return None
+    if not (abs(end.start("date") - date_column) <= 4
+            and scr_column - 3 <= start.start() < neutral_column
+            and start.end(3) < neutral_column
+            and scr_column <= end.start("last") < neutral_column
+            and abs(end.start("year") - neutral_column) <= 4):
+        return None
+    canonical = (f"{end['ordinal']} VERIFIED-COLUMNS {end['date']} [{start[1]}] "
+                 f"{start[2]} {start[3]} {end['last']} {end['year']} INSC {end['serial']}")
+    return ROW.fullmatch(canonical)
+
+
 def parse_page(lines: str, page: int):
-    for line in lines.splitlines():
+    lines = lines.splitlines()
+    header = next((line for line in lines if "Date of Disposal" in line and "SCR Citation" in line
+                   and "Neutral Citation" in line), None)
+    columns = tuple(header.index(x) for x in ("Date of Disposal", "SCR Citation", "Neutral Citation")) if header else None
+    for index, line in enumerate(lines):
         neutral = NEUTRAL.search(line)
         if not neutral:
             continue
@@ -41,8 +77,18 @@ def parse_page(lines: str, page: int):
                   "decision_year": int(neutral["year"])}
         match = ROW.fullmatch(line)
         if not match:
-            yield record, "incomplete or wrapped row"
-            continue
+            match = wrapped_metadata(lines, index, columns)
+            if not match:
+                prior = lines[index - 1] if index else ""
+                reason = ("unsupported supplemental SCR format" if SUPPLEMENT.search(line + " " + prior)
+                          else "incomplete or wrapped row")
+                yield record, reason
+                continue
+            raw = lines[index - 1:index + 1]
+            record["layout_provenance"] = {
+                "lines_1_based": [index, index + 1],
+                "lines_sha256": hashlib.sha256("\n".join(raw).encode("utf-8")).hexdigest(),
+            }
         try:
             valid = (date.fromisoformat(match["date"]).year == record["decision_year"]
                      and 1950 <= record["decision_year"] <= 2013
@@ -79,7 +125,7 @@ def main():
     if len(source) > LIMIT or hashlib.sha256(source).hexdigest() != PINNED_SHA:
         cli.error("SCI annexure digest or size mismatch")
     if pypdf.__version__ != "7.4.1":
-        cli.error("Manifest v1 requires pypdf 7.4.1")
+        cli.error("Manifest v2 requires pypdf 7.4.1")
     pdf = pypdf.PdfReader(io.BytesIO(source))
     if len(pdf.pages) != PAGE_COUNT:
         cli.error("Unexpected annexure page count")
@@ -92,7 +138,7 @@ def main():
         except Exception as error:
             page_errors.append({"pdf_page": page, "reason": type(error).__name__})
     complete, held = summarize(probed)
-    summary = {"version": 1, "source_url": SOURCE, "source_sha256": PINNED_SHA,
+    summary = {"version": 2, "source_url": SOURCE, "source_sha256": PINNED_SHA,
                "pypdf": pypdf.__version__, "pdf_pages": PAGE_COUNT,
                "scope": "machine-extracted identity candidates only; not court completeness or quote validation",
                "complete_fields_by_year": dict(sorted(Counter(row["decision_year"] for row in complete).items())),

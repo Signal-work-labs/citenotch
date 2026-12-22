@@ -32,3 +32,27 @@ def test_wrapped_conflicting_and_bad_date_rows_stay_withheld():
         rows, held = pilot.summarize(list(pilot.parse_page(raw, 15)))
         assert not rows
         assert all(row["reason"] == expected_reason for row in held)
+
+
+def test_aligned_same_page_wrapped_and_adversarial_variants():
+    def align(left, date, scr, neutral):
+        return f"{left:<92}{date:<22}{scr:<19}{neutral}"
+
+    header = align("S.No. Case Number Cause Title", "Date of Disposal", "SCR Citation", "Neutral Citation")
+    preceding = align(" " * 45 + "Fictional Party", "", "[2013] 16 1181", "")
+    dated = align("28544 CIVIL APPEAL/2113/2013  Counterparty", "2013-12-17", "1204", "2013 INSC 842")
+    candidates, held = pilot.summarize(list(pilot.parse_page("\n".join([header, preceding, dated]), 1738)))
+    assert not held
+    assert candidates[0]["scr_first"] == 1181
+    assert candidates[0]["scr_last"] == 1204
+    assert candidates[0]["layout_provenance"]["lines_1_based"] == [2, 3]
+    for bad in (
+        [header, dated, preceding],  # never read into the following row
+        [header, preceding, "", dated],  # do not reach past a non-adjacent line
+        [header, "28543 " + preceding, dated],  # preceding line starts another row
+        [header, preceding.replace("[2013] 16", "[2013] SUPP. 16"), dated],
+        [header, preceding.lstrip(), dated],  # leading shift removes SCR column alignment
+        [preceding, dated],  # no on-page column anchors
+    ):
+        candidates, held = pilot.summarize(list(pilot.parse_page("\n".join(bad), 1738)))
+        assert not candidates and held
