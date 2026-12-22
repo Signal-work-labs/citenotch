@@ -96,3 +96,36 @@ def test_scr_recovery_requires_named_opening_and_concordant_final_outcome():
     assert ingest.recover_scr_judgement([opening, ending.replace("Appeal allowed", "Appeal dismissed")]) is None
     assert ingest.recover_scr_judgement([opening.replace("PATNAIK, J. 1.", "not a byline"), ending]) is None
     assert ingest.recover_scr_judgement([opening, "Other incomplete text.\nN.J. Appeal allowed."]) is None
+
+
+def test_scr_recovery_withholds_scan_when_margin_labels_can_contaminate_quotes(monkeypatch, tmp_path):
+    import json
+    import re
+
+    from claimcheck import Corpus, Verifier
+
+    pages = [
+        "The Judgement of the Court was delivered by\nA. K. PATNAIK, J. 1. This is an appeal.\nD",
+        "The enquiry officer findings are not substantiated by any c material on record. "
+        + "The judge considered the written reasons carefully before ruling on this appeal. " * 12
+        + "\n9. We, therefore, allow the appeal with no order as to costs.\nN.J. Appeal allowed.",
+    ]
+    monkeypatch.setattr(ingest, "pdf_pages", lambda _: pages)
+    meta = (
+        "<strong>A versus B</strong> - <span class='escrText'>[2011] 12 S.C.R. 1036</span>"
+        "<span class='ncDisplay'>2011 INSC 758</span>"
+        "<span> Decision Date :</span><font color='green'> 10-11-2011</font>"
+    )
+    _, record, _, _ = ingest.build(("2011_12_1036_1044", b"%PDF-1.4", meta))
+    assert record is None
+    quote = '2011 INSC 758 “findings are not substantiated by any c material on record”'
+    report = Verifier(Corpus.from_dir(tmp_path)).check_text(quote).to_dict()
+    assert report["findings"][0]["status"] == "not_found"
+
+    # Negative control: defeating only the margin guard reproduces the false match.
+    monkeypatch.setattr(ingest, "_SCR_MARGIN_LINE", re.compile(r"(?!)"))
+    _, unsafe, _, _ = ingest.build(("2011_12_1036_1044", b"%PDF-1.4", meta))
+    assert unsafe is not None
+    (tmp_path / "case.json").write_text(json.dumps(unsafe))
+    report = Verifier(Corpus.from_dir(tmp_path)).check_text(quote).to_dict()
+    assert report["findings"][0]["status"] == "verified"
