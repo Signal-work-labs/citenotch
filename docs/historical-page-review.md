@@ -244,3 +244,30 @@ separate printed footnote was outside the extracted judgment body. The set
 checks selected dates, statutes, numerical counts and Roman numerals, but
 does not measure recall or assess all numeric values/fractions. Footnote
 content and all other phrases remain unverified; not quote-ready.
+
+### Open the offline evidence queue
+
+Using the same source PDF, original OCR, batch receipt and review recipe:
+
+```sh
+python3 scripts/build_scr_review_queue.py SOURCE.pdf ORIGINAL.ocr.txt \
+  RECEIPT.json scripts/review_recipes/1952_1_674_682.json NEW-LOCAL-QUEUE.html
+```
+
+Open the generated HTML directly in a browser. Nothing needs to be served:
+the page has no scripts or network resources, and scan PNG clips are embedded.
+Keep the queue in a Git-ignored directory. macOS Swift/PDFKit verifies the scan
+bytes again immediately before rasterization. Python first replays the
+validated review and checks OCR hashes and coordinates; a mismatched input or
+unavailable clip produces no report. Existing output is never overwritten.
+Original OCR and the reviewed draft line appear together beside each scan
+region (stacked on narrow screens), with physical page/rectangle and a clip
+digest. The queue is read-only; it does not record new decisions.
+
+In both pilot editions the image of the held item's linked reporter footnote
+is separate from judgment text. The scans read `(1928) 55 I A. 96` in
+1952 INSC 13 (PDF p. 5) and `(1910) I.L.R. 37 Cal. 259` in 1952 INSC 36
+(PDF p. 8), with spacing normalized for display. These are provisional
+transcriptions of the notes in the scanned editions, not independent
+verification of the cited cases or quote-ready text. Both holds remain;
+the other 16 decisions are unchanged.
