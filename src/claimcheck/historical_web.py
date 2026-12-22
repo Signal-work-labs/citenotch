@@ -2,10 +2,13 @@
 from __future__ import annotations
 
 import sqlite3
+from collections import Counter
 from html import escape
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode
 
+from .corpus import Corpus
+from .historical_coverage import LABELS, REASONS, official_pdf, text_coverage
 from .historical_catalog import QueryInput, catalog_summary, lookup, open_catalog
 
 TITLE = "Historical citations"
@@ -46,7 +49,7 @@ def _search_controls(kind: str, value: str) -> str:
 """
 
 
-def _results(found: dict, kind: str, value: str, page_number: int) -> str:
+def _results(found: dict, kind: str, value: str, page_number: int, corpus: Corpus | None) -> str:
     total, rows = found["matching"], found["rows"]
     if not total:
         return ('<h2>No exact match</h2><p>This citation or date was not found in this catalog. '
@@ -54,17 +57,24 @@ def _results(found: dict, kind: str, value: str, page_number: int) -> str:
     if not rows:
         return f'<h2>No results on this page</h2><p><a href="{escape(_url(kind, value))}">Back to the first page</a></p>'
     cards = []
+    states = Counter()
     for r in rows:
         # Both locators are integers, and the link destination is fixed; no URL is taken from the DB.
         pdf_page, ordinal = int(r["register_page"]), int(r["register_ordinal"])
         if not 1 <= pdf_page <= 1738 or not 1 <= ordinal <= 28551:
             raise ValueError("invalid official register locator")
         partitions = ", ".join(str(int(c["partition"])) for c in r["archive_copies"])
+        state = text_coverage(corpus, r)
+        states[state] += 1
+        exact_pdf = official_pdf(r)
+        source_link = (f'<a href="{exact_pdf}">Open official judgment PDF</a> · ' if exact_pdf
+                       else 'No exact judgment PDF link confirmed here. ')
         cards.append(f"""
 <li>
 <h3>{escape(r["neutral"])}</h3><p>{escape(r["scr"])} · Decision date: {escape(r["decision_date"])}</p>
 <p class="hint">SCI register row {ordinal:,} · Archive partition {escape(partitions)} · Member {escape(r["archive_id"])}</p>
-<p><a href="{SCI_REGISTER}#page={pdf_page}">Open SCI register, PDF page {pdf_page}</a></p>
+<p class="history-availability"><strong>{LABELS[state]}</strong> · {REASONS[state]}</p>
+<p>{source_link}<a href="{SCI_REGISTER}#page={pdf_page}">Open SCI register, PDF page {pdf_page}</a></p>
 </li>""")
     start = found["offset"] + 1
     end = start + len(rows) - 1
@@ -75,13 +85,14 @@ def _results(found: dict, kind: str, value: str, page_number: int) -> str:
         pagination = (f'<nav class="history-pagination" aria-label="Catalog pages">{prev}'
                       f'<span>Page {page_number}</span>{nex}</nav>')
     status = "1 exact match." if total == 1 else f"Showing {start:,}–{end:,} of {total:,} exact matches."
-    return (f'<h2>Catalog results</h2><p>{status}</p>'
+    counts = " · ".join(f"{states[key]} {LABELS[key].lower()}" for key in LABELS if states[key])
+    return (f'<h2>Catalog results</h2><p>{status}</p><p class="hint">On this page: {counts}.</p>'
             f'<ol class="saved-list history-results" start="{start}">{"".join(cards)}</ol>{pagination}')
 
 
-def historical_body(path: Path | None, raw_query: str) -> tuple[int, str]:
+def historical_body(path: Path | None, raw_query: str, corpus: Corpus | None = None) -> tuple[int, str]:
     intro = ("<p><strong>Citation metadata only.</strong> Find historical Supreme Court citations "
-             "by number or decision date. The catalog does not contain judgment text and cannot verify quotes.</p>")
+             "by number or decision date. The catalog does not contain judgment text and cannot verify quotes. Text availability is checked separately against your brief-checking index.</p>")
     if path is None:
         return 200, intro + ("<h2>Catalog unavailable</h2><p>This installation has not enabled the "
                              "historical catalog. <a href='/coverage'>See current brief-checking coverage</a>.</p>")
@@ -117,7 +128,7 @@ def historical_body(path: Path | None, raw_query: str) -> tuple[int, str]:
                 found = lookup(db, kind, value, limit=PAGE_SIZE, offset=(page_number-1)*PAGE_SIZE)
             except QueryInput:
                 return 400, body + f'<p role="alert">{GUIDANCE[kind]}</p>'
-            return 200, body + _results(found, kind, value, page_number)
+            return 200, body + _results(found, kind, value, page_number, corpus)
     except (OSError, sqlite3.Error, ValueError, TypeError, KeyError):
         return 503, intro + ("<h2>Catalog unavailable</h2><p>The historical catalog cannot be opened right now. "
                              "Brief checking is unaffected.</p>")

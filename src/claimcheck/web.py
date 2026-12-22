@@ -778,7 +778,7 @@ def make_server(
             if url.path == "/sample-review":
                 return self.html(sample_review_page(user))
             if url.path == HISTORY_ROUTE:
-                code, body = historical_body(historical_catalog, url.query)
+                code, body = historical_body(historical_catalog, url.query, corpus)
                 return self.html(page(HISTORY_TITLE, body, user), code)
             if url.path == "/coverage":
                 return self.html(coverage_page(user, len(corpus), synthetic))

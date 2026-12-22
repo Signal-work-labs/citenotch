@@ -388,3 +388,28 @@ explains that the catalog has not been enabled. If the configured catalog is
 missing, corrupt or the wrong SQLite type, the catalog page is unavailable;
 the application and brief checking still work. No quote-verification or
 deployment settings change.
+
+### Read text availability separately from citation metadata
+
+In historical search, **Judgment text indexed** means one non-fictional
+record in the existing brief-checking index shares the exact primary neutral
+citation and primary SCR citation, or a matching dated, pinned archive
+identity. Any contradictory recorded date, year, citation, or archive
+identity suppresses the label. Older text-index rows can lack dates;
+matching two primary citations can still establish linkage. A secondary or
+ambiguous citation on its own never establishes text coverage. Status is
+recomputed for visible rows and page counts are explicitly page-only. This
+does not change the quote-verification rules or certify any quotation.
+
+Direct judgment PDFs are linked only after checking the exact registered
+citation and decision date against the original publication. This pilot
+links the official SCI JUDIS copies for 1952 INSC 13, 36 and 63. The fixed
+register page remains available for all rows; a verified document link can
+exist even when no judgment text is indexed locally.
+
+Read-only comparison with the 12,566-case deployed-equivalent snapshot
+found **3,064** indexed matches and **25,400** catalog-only entries among
+28,464 records; no conflicting or unconfirmed entries were observed in
+that specific snapshot. In 1952, 2 of 81 catalog rows had indexed text;
+2010 had 853 of 895, and 2013 had 817 of 849. These are overlap counts
+for the two selected databases, not legal coverage or completeness.
