@@ -451,3 +451,49 @@ folio (p. 4) and the separately printed reporter outcome (p. 5). Only p. 4
 survived the mechanical checks; p. 3 was withheld for residual embedded-text
 artifacts and p. 5 for an uncertain continuation caption. Selected dates were spot-checked, not all words,
 and neither a fragment nor the complete PDF has been approved for quotation.
+
+### Try an independently published SCI JUDIS edition
+
+This offline five-case follow-up starts with the exact 36-case pilot
+receipt. Find possible editions by searching the exact party names,
+decision date, and appeal number on the Supreme Court site, and check the
+first page, not just a result title. Do not enumerate JUDIS document IDs.
+Save only the five source responses below, as `<id>.pdf` in a private local
+cache (the original fetched bytes, without altering their transport
+wrapper). Search found official documents for five **2007** cases; no
+2008–09 alternate was confirmed in this bounded check.
+
+| Exact catalog identity | Official SCI PDF | Result |
+|---|---|---|
+| 2007 INSC 166 | [28670](https://api.sci.gov.in/jonew/judis/28670.pdf) | 9-page bounded review draft |
+| 2007 INSC 386 | [28804](https://api.sci.gov.in/jonew/judis/28804.pdf) | 5-page bounded review draft |
+| 2007 INSC 607 | [29048](https://api.sci.gov.in/jonew/judis/29048.pdf) | Compound appeal caption held |
+| 2007 INSC 717 | [29159](https://api.sci.gov.in/jonew/judis/29159.pdf) | Case-type conflict held |
+| 2007 INSC 937 | [29538](https://api.sci.gov.in/jonew/judis/29538.pdf) | 4-page bounded review draft |
+
+```sh
+PYTHONPATH=src python scripts/review_official_judis_pilot.py \
+  SCR-PILOT-RECEIPT.json /path/to/archive/bulk /path/to/judis-cache \
+  NEW-LOCAL-REVIEW-DIRECTORY --pilot-sha256 PINNED_SCR_PILOT_RECEIPT
+```
+
+The offline command rechecks TAR and SCR-member hashes, pins both raw SCI
+responses and their PDF payloads, compares the SCR docket and parties with
+the dated SCI heading, and checks consecutive page counters, unique body
+start and independently pinned terminal phrasing. These official responses
+include a four-byte byte-count prefix; both lengths and both hashes are
+recorded. For INSC 386, direct scan review confirms Civil Appeal 1813 of
+2007 on SCR physical p. 3 despite the embedded OCR reading it as
+`l 813`. For INSC 717, SCR p. 2 really prints *Civil Appeal* under a
+criminal jurisdiction caption while JUDIS lists *criminal*. We retain
+the conflict rather than correct it silently. The opening and closing
+of the alternate INSC 386 edition were also spot-checked against
+the rendered official PDF (physical pp. 1 and 5).
+
+Three alternate drafts across 18 physical pages were retained (8,035
+whitespace-delimited words total); two were held. The overlap report
+counts shared five-token spans against the unverified SCR extraction,
+not an accuracy percentage: the two editions can differ, and text and
+numbers can be misrendered. No quote, legal proposition, or corpus
+admission has been verified. Nothing is fetched by the offline tool,
+and no source PDFs or extracted judgment text belong in Git.
