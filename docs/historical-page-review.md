@@ -218,3 +218,29 @@ as `No. 1V ot 10`. No correction was applied. Exact word, punctuation and
 number checks against the scans (and independent review) are required before
 any quotation or index admission. Other editions remain held; these crops
 must not be extrapolated to them.
+
+### Replay explicit high-risk scan decisions
+
+```sh
+python3 scripts/apply_scr_numeric_review.py SOURCE.pdf ORIGINAL.ocr.txt \
+  RECEIPT.json scripts/review_recipes/1952_1_674_682.json NEW-LOCAL-DRAFT.json
+```
+
+Choose the recipe matching the archived PDF and exact OCR bytes; the other
+included recipe is `1952_1_513_518.json`. Results and raw inputs are local
+only and should remain outside Git. The replay checks original PDF and OCR
+hashes, each receipt page digest, explicit 1-based OCR locations and
+non-overlapping expected spans, and the enclosing source-image rectangle.
+It never changes the inputs, overwrites an output, or promotes a candidate.
+The receipt's OCR rectangles and each explicit review rectangle use top-left
+physical page fractions. An alternate OCR run with different bytes needs
+a fresh review. A region is the area a reviewer inspected, not an automatically
+verified visual assertion.
+
+Across the two 1952 editions, 18 targeted spans were checked against the printed
+page: 12 confirmed unchanged, four corrected (the 1950 Act identifier and
+three inline footnote markers), and two reporter citations held because a
+separate printed footnote was outside the extracted judgment body. The set
+checks selected dates, statutes, numerical counts and Roman numerals, but
+does not measure recall or assess all numeric values/fractions. Footnote
+content and all other phrases remain unverified; not quote-ready.

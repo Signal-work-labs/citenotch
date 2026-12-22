@@ -1,0 +1,99 @@
+{
+  "archive_id": "1952_1_513_518",
+  "pdf_sha256": "63f75a1dbc75066a79e5cc8baf9b66ca56ff59067c939b9a0e507d4b91e2ded6",
+  "ocr_sha256": "210dd8ebcabc37ad45703b95b3cef67bd7cc75017e9397a99187110b1ad7cc09",
+  "version": 1,
+  "reviews": [
+    {
+      "pdf_page": 3,
+      "line": 22,
+      "column": 27,
+      "before": "18th of July, 1935",
+      "after": "18th of July, 1935",
+      "kind": "date",
+      "decision": "confirmed",
+      "scan_rectangle": [
+        0.47,
+        0.481,
+        0.25,
+        0.024
+      ]
+    },
+    {
+      "pdf_page": 3,
+      "line": 32,
+      "column": 8,
+      "before": "section 92",
+      "after": "section 92",
+      "kind": "statute",
+      "decision": "confirmed",
+      "scan_rectangle": [
+        0.21,
+        0.673,
+        0.16,
+        0.027
+      ]
+    },
+    {
+      "pdf_page": 3,
+      "line": 36,
+      "column": 37,
+      "before": "24th of January",
+      "after": "24th of January",
+      "kind": "date_part",
+      "decision": "confirmed",
+      "scan_rectangle": [
+        0.548,
+        0.752,
+        0.221,
+        0.022
+      ]
+    },
+    {
+      "pdf_page": 3,
+      "line": 37,
+      "column": 1,
+      "before": "1938.",
+      "after": "1938.",
+      "kind": "year",
+      "decision": "confirmed",
+      "scan_rectangle": [
+        0.119,
+        0.772,
+        0.078,
+        0.023
+      ]
+    },
+    {
+      "pdf_page": 5,
+      "line": 18,
+      "column": 47,
+      "before": "Ali(')",
+      "after": "Ali(1)",
+      "kind": "case_reference_marker",
+      "decision": "corrected",
+      "scan_rectangle": [
+        0.669,
+        0.396,
+        0.078,
+        0.024
+      ]
+    },
+    {
+      "pdf_page": 5,
+      "line": 18,
+      "column": 25,
+      "before": "Abdur Rahim v. Barkat",
+      "after": null,
+      "kind": "reporter_citation",
+      "decision": "held",
+      "scan_rectangle": [
+        0.42,
+        0.396,
+        0.25,
+        0.024
+      ],
+      "reason": "Separate reporter footnote is outside the bounded OCR body; inline name is not sufficient to reconstruct the full citation."
+    }
+  ]
+}
