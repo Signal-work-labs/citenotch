@@ -8,6 +8,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlencode
 
 from .corpus import Corpus
+from . import judis_preview
 from .historical_coverage import LABELS, REASONS, official_pdf, text_coverage
 from .historical_catalog import QueryInput, catalog_summary, lookup, open_catalog
 
@@ -49,7 +50,7 @@ def _search_controls(kind: str, value: str) -> str:
 """
 
 
-def _results(found: dict, kind: str, value: str, page_number: int, corpus: Corpus | None) -> str:
+def _results(found: dict, kind: str, value: str, page_number: int, corpus: Corpus | None, previews: dict) -> str:
     total, rows = found["matching"], found["rows"]
     if not total:
         return ('<h2>No exact match</h2><p>This citation or date was not found in this catalog. '
@@ -69,12 +70,15 @@ def _results(found: dict, kind: str, value: str, page_number: int, corpus: Corpu
         exact_pdf = official_pdf(r)
         source_link = (f'<a href="{exact_pdf}">Open official judgment PDF</a> · ' if exact_pdf
                        else 'No exact judgment PDF link confirmed here. ')
+        draft = judis_preview.exact_match(previews, r)
+        draft_link = (f'<p><a href="{escape(judis_preview.preview_url(r["neutral"]))}">'
+                      'Read review-only judgment draft</a></p>' if draft else "")
         cards.append(f"""
 <li>
 <h3>{escape(r["neutral"])}</h3><p>{escape(r["scr"])} · Decision date: {escape(r["decision_date"])}</p>
 <p class="hint">SCI register row {ordinal:,} · Archive partition {escape(partitions)} · Member {escape(r["archive_id"])}</p>
 <p class="history-availability"><strong>{LABELS[state]}</strong> · {REASONS[state]}</p>
-<p>{source_link}<a href="{SCI_REGISTER}#page={pdf_page}">Open SCI register, PDF page {pdf_page}</a></p>
+<p>{source_link}<a href="{SCI_REGISTER}#page={pdf_page}">Open SCI register, PDF page {pdf_page}</a></p>{draft_link}
 </li>""")
     start = found["offset"] + 1
     end = start + len(rows) - 1
@@ -90,7 +94,7 @@ def _results(found: dict, kind: str, value: str, page_number: int, corpus: Corpu
             f'<ol class="saved-list history-results" start="{start}">{"".join(cards)}</ol>{pagination}')
 
 
-def historical_body(path: Path | None, raw_query: str, corpus: Corpus | None = None) -> tuple[int, str]:
+def historical_body(path: Path | None, raw_query: str, corpus: Corpus | None = None, preview: Path | None = None) -> tuple[int, str]:
     intro = ("<p><strong>Citation metadata only.</strong> Find historical Supreme Court citations "
              "by number or decision date. The catalog does not contain judgment text and cannot verify quotes. Text availability is checked separately against your brief-checking index.</p>")
     if path is None:
@@ -128,7 +132,35 @@ def historical_body(path: Path | None, raw_query: str, corpus: Corpus | None = N
                 found = lookup(db, kind, value, limit=PAGE_SIZE, offset=(page_number-1)*PAGE_SIZE)
             except QueryInput:
                 return 400, body + f'<p role="alert">{GUIDANCE[kind]}</p>'
-            return 200, body + _results(found, kind, value, page_number, corpus)
+            try:
+                previews = judis_preview.read_preview(preview)
+            except (OSError, ValueError, KeyError, TypeError):
+                previews = {}
+            return 200, body + _results(found, kind, value, page_number, corpus, previews)
     except (OSError, sqlite3.Error, ValueError, TypeError, KeyError):
         return 503, intro + ("<h2>Catalog unavailable</h2><p>The historical catalog cannot be opened right now. "
                              "Brief checking is unaffected.</p>")
+
+
+def judis_body(path: Path | None, preview: Path | None, query: str) -> tuple[int, str]:
+    unavailable = ('<p>No review-only draft is available for this citation. '
+                   'Brief checking is unaffected.</p><p><a href="/historical-citations">Back to catalog</a></p>')
+    try:
+        if not query or len(query) > 100:
+            return 400, unavailable
+        fields = parse_qs(query, keep_blank_values=True, strict_parsing=True, max_num_fields=1)
+        if set(fields) != {"citation"} or len(fields["citation"]) != 1:
+            return 400, unavailable
+        neutral = fields["citation"][0]
+    except ValueError:
+        return 400, unavailable
+    if neutral not in judis_preview.IDS or path is None or preview is None:
+        return 404, unavailable
+    try:
+        previews = judis_preview.read_preview(preview)
+        with open_catalog(path) as db:
+            rows = lookup(db, "neutral", neutral, limit=2, offset=0)["rows"]
+        draft = judis_preview.exact_match(previews, rows[0]) if len(rows) == 1 else None
+        return (200, judis_preview.render(draft)) if draft else (404, unavailable)
+    except (OSError, ValueError, sqlite3.Error, KeyError, TypeError):
+        return 503, unavailable

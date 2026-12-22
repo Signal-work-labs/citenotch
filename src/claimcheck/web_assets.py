@@ -70,6 +70,9 @@ nav { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem 1.2rem; }
 .history-form button { margin: 0; }
 .history-results { overflow-wrap: anywhere; }
 .history-results h3 { margin: .1rem 0 .35rem; }
+.history-draft-page { margin-block: 1.5rem; border-block-start: 1px solid #cfdbd2; }
+.history-draft-text { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 72ch; }
+
 .history-pagination { margin-top: 1rem; }
 nav a { text-decoration: none; }
 nav a:hover { text-decoration: underline; }
