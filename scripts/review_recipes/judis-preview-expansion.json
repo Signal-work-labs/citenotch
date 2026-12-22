@@ -1,0 +1,200 @@
+[
+  {
+    "jid": "28478",
+    "archive_id": "2007_1_843_854",
+    "neutral": "2007 INSC 34",
+    "decision_date": "2007-01-12",
+    "scr_page": 4,
+    "scr_docket": "Civil Appeal No. 175 Of2007",
+    "scr_parties": [
+      "nazeerahmed",
+      "state bank of mysore"
+    ],
+    "download_sha256": "4c9b6fb9f671db5215751bcde5c1307b33e518f91c75fec5da502f4f035daf12",
+    "official_header_sha256": "4b582a8b7d098e4246bd91eeb924e31b91af314decc64830e1a08196b441c831",
+    "start_nonempty_line_index": 13,
+    "first_body_sha256": "79720a3993eb3167a8e9c59c7888a5351d46ff96536b5ee66bf297d0e8a5a8f2",
+    "final_body_sha256": "2d812973153c4e7bd2b81d3a7d1f76f88ddb71fcd2019681f55a36556f2302ea",
+    "pages": 7
+  },
+  {
+    "jid": "28608",
+    "archive_id": "2007_2_913_917",
+    "neutral": "2007 INSC 171",
+    "decision_date": "2007-02-20",
+    "scr_page": 2,
+    "scr_docket": "Civil Appeal No. 862 of2007",
+    "scr_parties": [
+      "allahabad bank",
+      "st ate of west bengal"
+    ],
+    "download_sha256": "58fc56966a91f372549325031453f8c36fdafad1e24244e261757f34cd661463",
+    "official_header_sha256": "a6b831354fc0d7a9a88a9a02d1fcaf6e1d607a70dc2cd3edd2df641b09ef6649",
+    "start_nonempty_line_index": 13,
+    "first_body_sha256": "7d2c00c8e94ecc4bc0c23b4bf2756ad8e018b336c0234274b6b6405ca1d65fce",
+    "final_body_sha256": "f64663268cf46bef8a8be383a9441d17cfa9e7ada5bf05c286bf9bfab8fe58db",
+    "pages": 3
+  },
+  {
+    "jid": "28650",
+    "archive_id": "2007_2_804_806",
+    "neutral": "2007 INSC 156",
+    "decision_date": "2007-02-19",
+    "scr_page": 2,
+    "scr_docket": "Civil Appeal No. 840 of 2007",
+    "scr_parties": [
+      "hutii gold mines",
+      "shivappa"
+    ],
+    "download_sha256": "08e89650d89cf014ef0f38f9ffae73b7467e13825da83d86c95922d513da9262",
+    "official_header_sha256": "750e7e950fc7574dd0db715a9386c5f15aade4206259e4d8443d4b6b0e6aa509",
+    "start_nonempty_line_index": 13,
+    "first_body_sha256": "3f6bb1403606c4717877bf6e1525b9e2ecc47ef0897eda1eb52dc7841f20a78f",
+    "final_body_sha256": "ff0d37903e196f015e437a079f8bb2e7e6f8d91ead721cb291d04bb913519428",
+    "pages": 2
+  },
+  {
+    "jid": "28661",
+    "archive_id": "2007_2_951_959",
+    "neutral": "2007 INSC 176",
+    "decision_date": "2007-02-20",
+    "scr_page": 3,
+    "scr_docket": "Civil Appeal No. 854 of2007",
+    "scr_parties": [
+      "manjabai krishna patil",
+      "raghunath rev aji patil"
+    ],
+    "download_sha256": "c8aae15c95f6ba53bf5fca8ba2ea9e25380cfe16fecbb8113d1e4c9f23547dca",
+    "official_header_sha256": "af0be2ac26d0a22cf1175100dfa92485f703b8fe9cf842dc2f13ade7e872e72a",
+    "start_nonempty_line_index": 13,
+    "first_body_sha256": "6fb0710fb4ad58ffd33a208dc897431dfb99a92371603155189910f698a44ef1",
+    "final_body_sha256": "f64663268cf46bef8a8be383a9441d17cfa9e7ada5bf05c286bf9bfab8fe58db",
+    "pages": 5
+  },
+  {
+    "jid": "28922",
+    "archive_id": "2007_5_832_849",
+    "neutral": "2007 INSC 483",
+    "decision_date": "2007-04-27",
+    "scr_page": 6,
+    "scr_docket": "Criminal Appeal No. 1344 E of2005",
+    "scr_parties": [
+      "ramappa halapa pujar",
+      "stateofkarnataka"
+    ],
+    "download_sha256": "103e3957531d81c167ec1780376e1f3b940bd8e8346e11f999387a4268f5b8fb",
+    "official_header_sha256": "ea6a087e17d71d88a34c2a48c0404f5d8da7166d509785ca3b9f9751fd95a256",
+    "start_nonempty_line_index": 12,
+    "first_body_sha256": "95aec7b96ff1615a7f14b61ca7e2fcb3a563b7d69b308d1d6a91bcb9238a455b",
+    "final_body_sha256": "9326302967b6e420b1e260d881608c95a987645353892fb48877f908459dca09",
+    "pages": 9
+  },
+  {
+    "jid": "29082",
+    "archive_id": "2007_7_275_280",
+    "neutral": "2007 INSC 632",
+    "decision_date": "2007-05-18",
+    "scr_page": 2,
+    "scr_docket": "Criminal Appeal No. 766 of D 2007",
+    "scr_parties": [
+      "manjappa",
+      "stateofkarnataka"
+    ],
+    "download_sha256": "81661c59e23cc5a6aaac739db459d71c564626ce3cf00ac8cb55c7baddef10ee",
+    "official_header_sha256": "649b5558d888170333a52dee21365514d205b9c437d4888aa16beb8062067a97",
+    "start_nonempty_line_index": 15,
+    "first_body_sha256": "c730cd812d586753410550af85a79f6be60a297bbbadb698de465b68cb3e2876",
+    "final_body_sha256": "c0658159c02ce11f232bbfe0d0488cc1d4a3713684a105a392a2739b79e90fc6",
+    "pages": 4
+  },
+  {
+    "jid": "30176",
+    "archive_id": "2008_1_1169_1179",
+    "neutral": "2008 INSC 95",
+    "decision_date": "2008-01-24",
+    "scr_page": 1,
+    "scr_docket": "Civil Appeal No. 647 of 2008",
+    "scr_parties": [
+      "balasaheb dayandeo naik",
+      "appasaheb dattatraya pawar"
+    ],
+    "download_sha256": "76c3b8819711bb795a60e94394b3482af79205b0c42a0b35916863403417fd36",
+    "official_header_sha256": "844ef965249a3afebb91922cac66d18d475f272543c466ebde22d4a3a750cee4",
+    "start_nonempty_line_index": 13,
+    "first_body_sha256": "77088b34ef430fd31a5979156e4c91a785279d2c1baa231f5bc17f1e7ae0d9c3",
+    "final_body_sha256": "ff586ebe76304248dd85ffd3d55a0d458aad3bc7d6adb4efb15b5296a9a1a3b9",
+    "pages": 5
+  },
+  {
+    "jid": "30354",
+    "archive_id": "2008_2_840_845",
+    "neutral": "2008 INSC 184",
+    "decision_date": "2008-02-13",
+    "scr_page": 1,
+    "scr_docket": "Criminal Appeal No. 306 of 2008",
+    "scr_parties": [
+      "b. vishwanath",
+      "state of karnataka"
+    ],
+    "download_sha256": "eb10c05bfcda0554169a247ab02ff6aa506f9cf19227a948e15af27bd05d4559",
+    "official_header_sha256": "4a5da38a8f205bcf3920fe9eb5230817d528bf3359bd66bda868ac679170d923",
+    "start_nonempty_line_index": 14,
+    "first_body_sha256": "d91387f4e078977d79573f824af9514c84d3ef90d3ab2be553c565dc7c6d76cb",
+    "final_body_sha256": "0fc383cfc47798f800051b830abf2df8807d072b034c46e0df44f09df963a64a",
+    "pages": 3
+  },
+  {
+    "jid": "30824",
+    "archive_id": "2008_4_745_747",
+    "neutral": "2008 INSC 342",
+    "decision_date": "2008-03-11",
+    "scr_page": 1,
+    "scr_docket": "Criminal Appeal No. 471 of 2008",
+    "scr_parties": [
+      "rathnaiah",
+      "karnataka"
+    ],
+    "download_sha256": "b11e22dcb6cf48e3ed185bc8fd89168cc4d31b8e153ae169a0e68e61a5c70d57",
+    "official_header_sha256": "268861deea1bc4663264cf67960eb71c6cbf9ded7c8f9ab9ee4d4e9499005014",
+    "start_nonempty_line_index": 14,
+    "first_body_sha256": "7d2c00c8e94ecc4bc0c23b4bf2756ad8e018b336c0234274b6b6405ca1d65fce",
+    "final_body_sha256": "83433eb0af80044ca41e820ddbeb04842c3dde103835c11de376988c9a0d2578",
+    "pages": 2
+  },
+  {
+    "jid": "31199",
+    "archive_id": "2007_1_774_783",
+    "neutral": "2007 INSC 29",
+    "decision_date": "2007-01-11",
+    "scr_page": 3,
+    "scr_docket": "Criminal Appeal No. 45 of B 2007",
+    "scr_parties": [
+      "rathnashalvan",
+      "state of karnataka"
+    ],
+    "download_sha256": "1c78ec40f49c6ac44db835bae5c90c00c793749538259175050ccb5bb25140cd",
+    "official_header_sha256": "6b29df00c365efbb7fd859dedc1aa3044e34ec842f475eed558b9579d2a079e7",
+    "start_nonempty_line_index": 12,
+    "first_body_sha256": "93c89936489c5435b0d375d5592c6b8c1cc93450bae62fc737f3176708d25d55",
+    "final_body_sha256": "842666aae721f5c9d11a3cdc63f0bc40f661fcb21c37754edfd8d29cf1b17b38",
+    "pages": 5
+  },
+  {
+    "jid": "31430",
+    "archive_id": "2008_7_852_859",
+    "neutral": "2008 INSC 593",
+    "decision_date": "2008-05-06",
+    "scr_page": 1,
+    "scr_docket": "Civil Appeal No. 3325 of 2008",
+    "scr_parties": [
+      "c.k. prahalada",
+      "state of karnataka"
+    ],
+    "download_sha256": "144b2a8d09dd70d545266acc77f2ab4ce11e8b0720f9ce5ac5aafe518be6c070",
+    "official_header_sha256": "ffe91ab6291aa10a2032c1249ebf313a20a31a21307e3f9727dd56d59879a2d3",
+    "start_nonempty_line_index": 15,
+    "first_body_sha256": "ce22100332b0e2d66e083167cf39ba6b0e43b8ab9c857d093e937757ec84d256",
+    "final_body_sha256": "f64663268cf46bef8a8be383a9441d17cfa9e7ada5bf05c286bf9bfab8fe58db",
+    "pages": 3
+  }
+]
