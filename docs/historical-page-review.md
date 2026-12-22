@@ -97,3 +97,23 @@ not evidence that the remaining court judgments do not exist.
 Next, take only independently reviewed identity matches and verify printed
 judgment boundaries and quotation text. Keep this transport report out of the
 production corpus; no status in it authorizes admission.
+
+## Candidate body receipt
+
+Run `PYTHONPATH=src python scripts/review_archive_candidates.py JOIN BULK_CACHE NEW_RECEIPT --join-sha256 PIN --id ARCHIVE_ID`.
+Repeat `--id` for up to 24 explicit records. Group by partition and use one
+new output per batch; existing receipts are not overwritten. Work is limited
+to 8 GiB total TAR bytes per batch, 8 MiB and 40 pages for each selected PDF.
+TARs are streamed without extraction onto disk. The tool verifies each TAR
+receipt and requires the same PDF member bytes across all metadata-observed
+partitions. Output contains provenance, PDF and body digests, and a held
+reason or mechanically-clean status, never body text. Human source review
+cannot be granted by this tool.
+
+All 29 tried real PDFs/identity controls stayed held. The detailed reason is
+available per case: ambiguous or inconsistent delivered-judgment heading,
+terminal disposition not established, detected reporter folio, or no exact
+identity match. A synthetic clean control exercises the pass path; no real
+source in this sample could defensibly pass. Next, use source-page review to
+establish the precise heading/end conventions in one historical band at a
+time; do not broaden acceptance based on rough positional OCR alone.
