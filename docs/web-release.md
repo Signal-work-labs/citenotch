@@ -11,3 +11,83 @@ Production builds `claimcheck:local` from source via the host-only `/srv/claimch
 5. On failed release health, select the preserved old image in the same override and recreate **web only** with the same no-build/no-pull settings, preserving the binds. Verify the old ID and both health checks. Never restore database/audit snapshots over newer live data as part of a code rollback. If a release changes persistent schema or produces incompatible writes, stop and use a separately approved restore/reconciliation plan.
 
 Do not run this check while index publication is changing the selected file. A different file/inode or journal after the probe invalidates the result. The read-only quick check can do disk I/O; use an approved preflight window.
+
+## Optional historical citation catalog adoption
+
+This is a separate, approved **operator change**, not a corpus update. Merging
+the gate does not enable it. Never mount it over `/app/data/insc.db`, put the
+catalog under a writable account/audit path, or use it for quote verification.
+The current production command does not pass the catalog option.
+
+1. Validate the source and immutable staged artifact **before** a release
+   window. Start with the locally built `historical.catalog.sqlite3` and its
+   `summary.json`, and independently record trusted SHA-256 values for both
+   plus the official manifest and archive reconciliation. This pilot expects
+   28,464 entries. Retain the exact two artifact files and hashes; don't
+   substitute a later rebuild just because the count matches.
+2. Verify the existing known-good runtime and backup/restore per the
+   runbook above. From the reviewed checkout run the original corpus check
+   and the read-only synthetic check against the same exact candidate ID.
+   The second runs UID/GID 1001:1001 without external networking or
+   production account/corpus/audit mounts. It checks both artifact hashes,
+   schema, integrity, measured dates/rows, source receipts, known matches,
+   the sign-in gate and an authenticated search. Test from the existing
+   account-free copies only:
+
+   ```sh
+   bash scripts/preflight-web-release.sh "$CANDIDATE_SHA"
+   bash scripts/preflight-historical-catalog-image.sh "$CANDIDATE_SHA" \
+     "$CATALOG" "$SUMMARY" "$CATALOG_SHA" "$SUMMARY_SHA" \
+     "$MANIFEST_SHA" "$RECONCILIATION_SHA" 28464
+   ```
+
+   The catalog and summary must be regular finalized files; the check
+   rejects incorrect bytes, a wrong SQLite type, extra tables, sidecars,
+   missing evidence or mismatched coverage. The preflight receipt is not
+   authorization to activate.
+3. **Only after specific approval to enable in production:** copy the
+   byte-pinned catalog to a separate root-owned directory
+   `/srv/claimcheck/catalog/` as `historical-<full-catalog-SHA>.catalog.sqlite3`;
+   use a new filename, not an in-place update. Make it readable but not
+   writable by UID 1001. Keep the summary next to the release evidence
+   outside the app. Recompute destination hashes and rerun the check with
+   the staged copy and approved image. Check the catalog's host inode is
+   distinct from the existing corpus; never copy or inspect accounts simply
+   to validate the catalog.
+4. Use the existing coordinated release/lock procedure. If the host-only
+   controller may recreate `web` without these reviewed arguments or
+   mounts, stop and coordinate the change; do not pause other apps or
+   activate conflicting deployments. Back up the original server Compose
+   privately. The only additive Compose changes are one **read-only** file
+   bind and appending the flag to the existing `claimcheck.web` command:
+
+   ```text
+   /srv/claimcheck/catalog/historical-<sha>.catalog.sqlite3:/app/catalog/historical.catalog.sqlite3:ro
+   --historical-catalog /app/catalog/historical.catalog.sqlite3
+   ```
+
+   Preserve the existing command, image/runtime options and all three current
+   binds. Compare rendered service config without exporting environment
+   values or credentials. Recreate **web only**, `--no-build --pull never
+   --no-deps`, from the exact approved image; never use the development
+   Compose file on the server.
+5. Verify the image and exact four mount identities/modes, unchanged corpus
+   inode, same account/audit mount identities, local/public health and a
+   signed-out redirect to the sign-in page. Verify the two known citations
+   and the metadata-only notice through an authorized signed-in smoke. Use a
+   disposable synthetic account only if its production creation is separately
+   approved; otherwise an authorized operator can perform the signed-in check
+   from their session. Signed-out health alone is not release proof.
+6. **Disable/rollback:** restore the backup Compose or remove only the flag
+   and fourth bind, using the known-good previous image if needed. Recreate
+   only `web` and verify the existing three mounts, health, catalog
+   unavailable state and original brief-checking path. Do not restore or
+   overwrite live account/audit/corpus files for catalog rollback. Retain
+   both immutable catalog and receipt for investigation. After adoption,
+   future corpus preflight uses the exact active host catalog as its
+   optional second argument, and the catalog image preflight still runs
+   separately. Unknown extra mounts remain a hard stop.
+
+The host-only controller and underlying Compose are not versioned or changed
+by this PR. Read-only staging and local image checks do not rehearse that
+operator handoff or verify production sign-in.
