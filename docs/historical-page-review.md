@@ -413,3 +413,41 @@ found **3,064** indexed matches and **25,400** catalog-only entries among
 that specific snapshot. In 1952, 2 of 81 catalog rows had indexed text;
 2010 had 853 of 895, and 2013 had 817 of 849. These are overlap counts
 for the two selected databases, not legal coverage or completeness.
+
+### Batch pilot for missing text in 2007–2009
+
+```sh
+PYTHONPATH=src python scripts/pilot_missing_judgments.py \
+  historical.catalog.sqlite3 APPROVED-QUOTE-SNAPSHOT.db archive-register-join-v1.json \
+  /path/to/archive/bulk NEW-LOCAL-REVIEW-DIRECTORY \
+  --catalog-sha256 CATALOG_PIN --quote-index-sha256 QUOTE_PIN --join-sha256 JOIN_PIN
+```
+
+This deliberately bounded test chooses 12 cases (10–16 configurable) per
+decision year at evenly spaced positions across all exact catalog-only
+matches sorted by date and neutral citation. It reads existing PDF TARs
+only, validates those TAR receipts, retains only exact catalog/reconciliation
+identities, holds inconsistent duplicate PDF copies, and caps individual
+PDFs at 40 pages. There is no output index or data deployment.
+
+The embedded text layer is not guaranteed to be born digital: some pages
+are visibly scanned and contain OCR errors. A candidate needs independent
+printed date and SCR identity, a unique complete court-delivery line with
+judicial byline, an unambiguous final-page reporter disposition, and bounded
+source pages with no recognized page or inline artifacts. Either an exact
+initial SCR line or a standalone initial folio supported by a later exact
+running reporter header is required. Uncertain pages remain held. When
+both end boundaries are known, surviving pages may be written as individual
+review-only fragments, with their page numbers, hashes and original layout
+line ranges in the receipt; they are never assembled into a complete opinion.
+
+The 36-PDF pilot used a pool of 1,320 (2007), 1,506 (2008) and 1,313 (2009)
+eligible records. It recovered 7 partial pages from 5 different records;
+31 produced no draft, and **zero complete judgments** passed. The largest
+blockers were 13 ambiguous printed SCR identities and 8 unproven terminal
+dispositions. In 2007 INSC 56, source-image inspection confirmed the
+printed court-delivery line (physical p. 3), the body continuing under the
+folio (p. 4) and the separately printed reporter outcome (p. 5). Only p. 4
+survived the mechanical checks; p. 3 was withheld for residual embedded-text
+artifacts and p. 5 for an uncertain continuation caption. Selected dates were spot-checked, not all words,
+and neither a fragment nor the complete PDF has been approved for quotation.
