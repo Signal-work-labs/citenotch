@@ -91,3 +91,38 @@ The current production command does not pass the catalog option.
 The host-only controller and underlying Compose are not versioned or changed
 by this PR. Read-only staging and local image checks do not rehearse that
 operator handoff or verify production sign-in.
+
+### Dependency gate
+
+The checked-in `uv.lock` is used by both CI and the Docker build (web extra).
+When a dependency changes, update its manifest and lock together with `uv lock`
+and run `uv sync --locked --extra dev && uv run --no-sync python -m pytest -q`.
+Dependabot proposes weekly uv, Docker and Actions version updates for review;
+it does not merge or deploy them. Security-update availability additionally
+depends on repository-level GitHub settings (unchanged here).
+
+CI audits the actual locked web and test environments with pip-audit, then builds the
+candidate Docker image on ARM64 (the production architecture), checks its synthetic benchmark/import as a non-root
+user, and fails for high or critical known image vulnerabilities using Trivy.
+It also runs weekly to detect advisories published after the last merge.
+Unfixed advisories may block CI; don't suppress them to pass a release.
+A successful CI run is not proof that production runs that exact image, nor a
+substitute for the host-side release preflight above.
+
+The ARM64 candidate uses official CPython 3.13.18 on Alpine 3.25 (digest
+pinned): runtime dependencies remain the same pure-Python lock. The image
+requires patched Alpine 3.25 signed packages (BusyBox, busybox-binsh and
+ssl_client at least 1.38.0-r12; sqlite-libs at least 3.54.1-r1), since the base
+digest predates those fixes. The build logs their actual versions and scans
+the resulting candidate; rebuilding may receive later vendor patches. SQLite/FTS5,
+TLS roots, account/session and the bounded PDF subprocess are exercised by
+`scripts/probe_candidate_runtime.py` in the final non-root image, with only
+temporary synthetic data. The production preflight must still check the real
+read-only corpus, catalog, and deployment binds before any release.
+
+The final image removes the complete unused pip/ensurepip distribution and
+bundled code; dependency installation happens only in the builder. CI confirms
+neither module is importable. This is not an advisory exception or a scanner
+metadata deletion. Trivy continues to block all high/critical matches,
+including unfixed operating-system vulnerabilities. Do not merge if the
+replacement vendor base has any such findings.
