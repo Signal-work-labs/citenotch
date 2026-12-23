@@ -110,7 +110,11 @@ A successful CI run is not proof that production runs that exact image, nor a
 substitute for the host-side release preflight above.
 
 The ARM64 candidate uses official CPython 3.13.18 on Alpine 3.25 (digest
-pinned): runtime dependencies remain the same pure-Python lock. SQLite/FTS5,
+pinned): runtime dependencies remain the same pure-Python lock. The image
+requires patched Alpine 3.25 signed packages (BusyBox, busybox-binsh and
+ssl_client at least 1.38.0-r12; sqlite-libs at least 3.54.1-r1), since the base
+digest predates those fixes. The build logs their actual versions and scans
+the resulting candidate; rebuilding may receive later vendor patches. SQLite/FTS5,
 TLS roots, account/session and the bounded PDF subprocess are exercised by
 `scripts/probe_candidate_runtime.py` in the final non-root image, with only
 temporary synthetic data. The production preflight must still check the real
