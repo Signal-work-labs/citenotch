@@ -116,7 +116,10 @@ jobs:
             --cap-drop ALL --security-opt no-new-privileges citenotch-ci:local bench
           docker run --rm --network none --read-only --user 1001:1001 \
             --cap-drop ALL --security-opt no-new-privileges --entrypoint python citenotch-ci:local \
-            -c 'import claimcheck.web, pypdf; print(pypdf.__version__)'
+            -c 'import importlib.util as u; assert u.find_spec("pip") is None and u.find_spec("ensurepip") is None'
+          docker run --rm --network none --read-only --user 1001:1001 \
+            --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp:rw,nosuid,nodev,size=64m \
+            --entrypoint python citenotch-ci:local scripts/probe_candidate_runtime.py
       - name: Scan built image for high and critical vulnerabilities
         run: |
           docker save citenotch-ci:local -o "$RUNNER_TEMP/citenotch-image.tar"

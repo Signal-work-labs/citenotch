@@ -108,3 +108,17 @@ It also runs weekly to detect advisories published after the last merge.
 Unfixed advisories may block CI; don't suppress them to pass a release.
 A successful CI run is not proof that production runs that exact image, nor a
 substitute for the host-side release preflight above.
+
+The ARM64 candidate uses official CPython 3.13.18 on Alpine 3.25 (digest
+pinned): runtime dependencies remain the same pure-Python lock. SQLite/FTS5,
+TLS roots, account/session and the bounded PDF subprocess are exercised by
+`scripts/probe_candidate_runtime.py` in the final non-root image, with only
+temporary synthetic data. The production preflight must still check the real
+read-only corpus, catalog, and deployment binds before any release.
+
+The final image removes the complete unused pip/ensurepip distribution and
+bundled code; dependency installation happens only in the builder. CI confirms
+neither module is importable. This is not an advisory exception or a scanner
+metadata deletion. Trivy continues to block all high/critical matches,
+including unfixed operating-system vulnerabilities. Do not merge if the
+replacement vendor base has any such findings.
