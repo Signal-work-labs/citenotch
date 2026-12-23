@@ -7,6 +7,8 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  schedule:
+    - cron: '35 2 * * 2'  # detect new advisories even without a code change
 
 concurrency:  # a new push cancels the run still going for the previous one
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -24,64 +26,102 @@ jobs:
       matrix:
         python: ["3.10", "3.13"]  # oldest supported, and what the Docker image runs
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python }}
-          cache: pip
-          cache-dependency-path: pyproject.toml
-      - run: pip install -e ".[dev]"
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.21"
+          enable-cache: false
+      - run: uv sync --locked --extra dev --python "${{ matrix.python }}" --no-python-downloads
       - name: Verify installed test dependencies
-        run: python -m pip check
+        run: uv pip check
       - name: Run Python and JavaScript-backed tests
         run: |
           node --version
-          python -m pytest -q
+          uv run --no-sync python -m pytest -q
 
   dependency-audit:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"  # match the web container
-      - name: Install and check web dependencies
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.21"
+          enable-cache: false
+      - name: Install and check locked web dependencies
         run: |
-          python -m venv "$RUNNER_TEMP/citenotch-web"
-          "$RUNNER_TEMP/citenotch-web/bin/python" -m pip install -e ".[web]"
-          "$RUNNER_TEMP/citenotch-web/bin/python" -m pip check
-      - name: Audit installed web dependencies for known advisories
+          uv sync --locked --extra web
+          uv pip check
+      - name: Audit installed web and test dependencies for known advisories
         run: |
           python -m venv "$RUNNER_TEMP/citenotch-audit"
           "$RUNNER_TEMP/citenotch-audit/bin/python" -m pip install pip-audit==2.10.1
           # Capture the installed runtime versions, excluding the editable first-party
           # package and pip bootstrap tooling. Audit this exact list without re-resolving.
-          "$RUNNER_TEMP/citenotch-web/bin/python" -m pip freeze --exclude-editable > "$RUNNER_TEMP/citenotch-runtime.txt"
+          uv pip freeze --strict --exclude-editable > "$RUNNER_TEMP/citenotch-runtime.txt"
           "$RUNNER_TEMP/citenotch-audit/bin/pip-audit" --strict --no-deps --disable-pip -r "$RUNNER_TEMP/citenotch-runtime.txt"
+          uv sync --locked --extra dev
+          uv pip check
+          uv pip freeze --strict --exclude-editable > "$RUNNER_TEMP/citenotch-test.txt"
+          "$RUNNER_TEMP/citenotch-audit/bin/pip-audit" --strict --no-deps --disable-pip -r "$RUNNER_TEMP/citenotch-test.txt"
 
   reviewer-browser-smoke:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.21"
+          enable-cache: false
       - name: Install test and browser dependencies
         run: |
           node --version
-          python -m pip install -e ".[dev]"
+          uv sync --locked --extra dev
           browser_tools="$RUNNER_TEMP/citenotch-browser"
           npm install --prefix "$browser_tools" --no-save playwright@1.64.1
           "$browser_tools/node_modules/.bin/playwright" install --with-deps chromium
       - name: Run the fictional saved-review browser smoke
         run: |
           unset CITENOTCH_CHROMIUM_CHANNEL
-          NODE_PATH="$RUNNER_TEMP/citenotch-browser/node_modules" python -m pytest -q tests/browser_smoke.py
+          NODE_PATH="$RUNNER_TEMP/citenotch-browser/node_modules" uv run --no-sync python -m pytest -q tests/browser_smoke.py
+
+  container-audit:
+    runs-on: ubuntu-24.04-arm # match the production VPS architecture
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the exact checkout
+        run: docker build --pull --tag citenotch-ci:local .
+      - name: Run the synthetic CLI benchmark without network or root access
+        run: |
+          docker run --rm --network none --read-only --user 1001:1001 \
+            --cap-drop ALL --security-opt no-new-privileges citenotch-ci:local bench
+          docker run --rm --network none --read-only --user 1001:1001 \
+            --cap-drop ALL --security-opt no-new-privileges --entrypoint python citenotch-ci:local \
+            -c 'import claimcheck.web, pypdf; print(pypdf.__version__)'
+      - name: Scan built image for high and critical vulnerabilities
+        run: |
+          docker save citenotch-ci:local -o "$RUNNER_TEMP/citenotch-image.tar"
+          # Read only the image archive; the scanner has no Docker socket, repo token, or source mount.
+          docker run --rm --cap-drop ALL --security-opt no-new-privileges \
+            --mount "type=bind,source=$RUNNER_TEMP/citenotch-image.tar,target=/image.tar,readonly" \
+            aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+            image --input /image.tar --scanners vuln --severity HIGH,CRITICAL --exit-code 1

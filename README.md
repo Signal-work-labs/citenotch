@@ -12,7 +12,8 @@ claimcheck checks each citation **and what is attributed to it**, and records th
 ## Quick start
 
 ```bash
-python -m pip install -e .[dev]      # or just: export PYTHONPATH=src
+uv sync --locked --extra dev         # install the reviewed lockfile
+source .venv/bin/activate
 python scripts/generate_data.py      # (re)build the synthetic corpus + benchmark
 python -m claimcheck check examples/sample_filing.txt --audit audit.jsonl
 python -m claimcheck bench           # score the verifier on the labelled benchmark
@@ -21,7 +22,7 @@ python -m pytest
 ```
 
 Docker: `docker compose run --rm claimcheck` runs the benchmark; `docker compose run --rm claimcheck check examples/sample_filing.txt`.
-(The Docker files are untested in the environment this was built in.)
+CI builds and checks the locked Docker candidate; see [release safeguards](docs/web-release.md).
 
 ## Real corpus: Indian Supreme Court, 2023-2025
 
