@@ -11,9 +11,9 @@ requires-python = ">=3.10"
 dependencies = []  # core is standard-library only, by design (easy to self-host and audit)
 
 [project.optional-dependencies]
-dev = ["pytest", "pypdf==7.4.1"]
-web = ["pypdf==7.4.1"]
-ingest = ["pypdf==7.4.1"]  # only for scripts/ingest_insc.py
+dev = ["pytest", "pypdf==7.4.2"]
+web = ["pypdf==7.4.2"]
+ingest = ["pypdf==7.4.2"]  # only for scripts/ingest_insc.py
 
 [project.scripts]
 claimcheck = "claimcheck.cli:main"
