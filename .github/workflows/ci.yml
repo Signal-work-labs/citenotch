@@ -120,6 +120,9 @@ jobs:
       - name: Scan built image for high and critical vulnerabilities
         run: |
           docker save citenotch-ci:local -o "$RUNNER_TEMP/citenotch-image.tar"
+          # docker save creates an owner-only archive. Give the isolated scanner
+          # read access to this disposable image only, without restoring DAC privileges.
+          chmod 0444 "$RUNNER_TEMP/citenotch-image.tar"
           # Read only the image archive; the scanner has no Docker socket, repo token, or source mount.
           docker run --rm --cap-drop ALL --security-opt no-new-privileges \
             --mount "type=bind,source=$RUNNER_TEMP/citenotch-image.tar,target=/image.tar,readonly" \
