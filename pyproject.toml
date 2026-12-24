@@ -21,6 +21,9 @@ claimcheck = "claimcheck.cli:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+claimcheck = ["fonts/*.woff2", "fonts/*-OFL.txt"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]

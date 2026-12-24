@@ -1,5 +1,11 @@
 """Inline assets for the web workspace, hashed by the server's CSP."""
 
+from pathlib import Path
+
+# Only these immutable public font files are served.
+_FONT_DIR = Path(__file__).with_name("fonts")
+FONT_FILES = {f"/fonts/{name}": (_FONT_DIR / name).read_bytes() for name in ("source-sans-3.woff2", "source-serif-4.woff2")}
+
 # Signalwork brand kit: the pine citation mark, reused for masthead and favicon.
 APP_ICON = '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48" role="img" aria-label="CiteNotch"><rect width="48" height="48" rx="10" fill="#216553"/><g transform="translate(4 4)"><g fill="none" stroke="#FFFFFF" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round"><path d="M11 8H6v24h5M29 8h5v24h-5M13 21l5 5 9-11"/></g></g></svg>'
 
@@ -273,6 +279,152 @@ td form { display: inline-block; margin: .15rem 0; }
   nav { gap: .45rem .9rem; }
   td { min-width: 4rem; }
 }
+/* Stitch: CiteNotch Editorial Legal Workspace. Self-hosted OFL fonts. */
+@font-face { font-family: "Source Sans 3"; src: url("/fonts/source-sans-3.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
+@font-face { font-family: "Source Serif 4"; src: url("/fonts/source-serif-4.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
+:root {
+  --paper: #F7F5EF; --surface: #FFFFFF; --ink: #192E28; --muted: #4D5B55;
+  --line: #DCD8CC; --control-line: #777D72; --accent: #214A3C;
+  --accent-hover: #17382C; --accent-ink: #214A3C; --accent-soft: #EAF1EB;
+  --verified: #214A3C; --verified-bg: #EAF1EB; --review: #85490D;
+  --review-bg: #FFF1DF; --flag: #9E2A2B; --flag-bg: #FCECE9;
+  --font-ui: "Source Sans 3", system-ui, sans-serif;
+  --editorial: "Source Serif 4", Georgia, serif;
+  --control-radius: 4px; --panel-radius: 6px;
+}
+::selection { background: #DDE9DE; color: var(--ink); }
+body { accent-color: var(--accent); }
+input, textarea { caret-color: var(--accent); }
+.masthead-inner, main { width: min(100% - 4rem, 82rem); }
+.masthead-inner { min-height: 4.1rem; justify-content: flex-start; gap: 2rem; }
+.brand { font-family: var(--editorial); font-size: 1.36rem; font-weight: 600; flex: none; }
+.primary-nav { flex: 1; gap: 1.5rem; }
+.primary-nav > a { display: inline-flex; align-items: center; min-height: 4.1rem; border-bottom: 2px solid transparent; font-weight: 600; }
+.primary-nav [aria-current=page] { border-color: var(--accent); text-decoration: none; }
+.utility-nav { margin-inline-start: auto; gap: .5rem; flex: none; }
+.nav-menu { position: relative; margin: 0; }
+.nav-menu summary { list-style: none; min-height: var(--target); display: flex; align-items: center; gap: .65rem; padding: .45rem .7rem; border: 1px solid transparent; border-radius: var(--control-radius); white-space: nowrap; font-size: .94rem; }
+.nav-menu summary::-webkit-details-marker { display: none; }
+.nav-menu summary::after { content: ""; width: .4rem; height: .4rem; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); margin-top: -.2rem; }
+.nav-menu[open] summary, .nav-menu[data-current] summary { background: var(--accent-soft); border-color: var(--line); }
+.nav-popover { position: absolute; z-index: 5; top: 100%; right: 0; min-width: 13rem; margin-top: .25rem; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); padding: .35rem; box-shadow: 0 3px 8px #192e2810; }
+.nav-popover a, .nav-popover button { display: flex; align-items: center; min-height: var(--target); width: 100%; padding: .45rem .6rem; text-align: start; font-weight: 600; border: none; background: transparent; color: var(--ink); }
+.nav-popover a:hover, .nav-popover button:hover { background: var(--accent-soft); color: var(--accent-ink); }
+.nav-popover [aria-current=page] { background: var(--accent-soft); text-decoration: none; }
+main { padding-block: 2rem 4rem; }
+h1, h2 { letter-spacing: -.025em; font-weight: 600; }
+h1, .brief-page h1 { font-size: clamp(1.85rem, 3.4vw, 2.65rem); }
+h2 { font-size: clamp(1.35rem, 2.3vw, 1.75rem); }
+h3 { font-size: 1.125rem; }
+.hint { font-size: .9rem; }
+.panel, .page-card { padding: 1.5rem; }
+.brief-page { padding-block-start: 1.8rem; }
+.brief-page:has(#review-view[hidden]) { max-width: 66rem; padding-top: clamp(2rem, 5vw, 3.75rem); }
+.brief-page .lead { max-width: 70ch; }
+.intake-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(15rem, .48fr); gap: 1.5rem; align-items: start; }
+.intake-card { border: 1px solid var(--line); padding: clamp(1rem, 3vw, 1.5rem); }
+#file-picker { padding: 1.75rem 1rem; border: 1px dashed var(--control-line); border-radius: 4px; background: var(--paper); text-align: center; }
+#file-picker h2 { font-size: 1.25rem; }
+#file-picker .hint { max-width: 42ch; margin: 0 auto 1.1rem; }
+.file-button { min-height: 2.75rem; }
+.intake-links { border-bottom: 1px solid var(--line); margin-block: .7rem; padding-bottom: .35rem; }
+.brief-guardrails { margin: 0; border-top: 1px solid var(--line); padding-top: 1.05rem; }
+.brief-guardrails h2 { font-size: 1.25rem; color: var(--ink); margin-bottom: 1rem; }
+.brief-guardrails p { margin-bottom: 1rem; }
+#out { border: 1px solid var(--line); padding: 1.25rem; }
+.report-bar h2 { margin-top: 0; font-size: 1.65rem; }
+.metrics { background: var(--surface); margin-bottom: .75rem; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.metrics > div { flex-direction: row; align-items: center; gap: .8rem; padding: .8rem; }
+.metrics dd { font: 600 1.2rem/1.2 var(--font-ui); margin: 0; }
+.metrics > div:first-child dd { color: var(--review); }
+.metrics > div:last-child dd { color: var(--verified); }
+.review-workbench { display: grid; grid-template-columns: minmax(14rem, .68fr) minmax(0, 1.4fr); gap: 1.25rem; align-items: start; }
+.finding-navigator { border: 1px solid var(--line); border-radius: 4px; background: var(--surface); min-width: 0; overflow: hidden; }
+.finding-navigator h3 { padding: .9rem 1rem; font-weight: 650; margin: 0; border-bottom: 1px solid var(--line); }
+.finding-nav-list { max-height: min(42rem, 68vh); overflow: auto; padding: .25rem; }
+.finding-nav-list button { width: 100%; display: flex; flex-direction: column; align-items: flex-start; text-align: start; gap: .35rem; padding: .8rem .75rem; border: 1px solid transparent; border-bottom-color: var(--line); border-radius: 4px; overflow-wrap: anywhere; }
+.finding-nav-list button:last-child { border-bottom-color: transparent; }
+.finding-nav-list button:hover { background: var(--paper); }
+.finding-nav-list button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+.finding-nav-title { font-weight: 650; }
+.finding-nav-state { font: 500 .8rem/1.35 var(--data); color: var(--tone, var(--muted)); }
+.review-workbench .findings-list { border: 1px solid var(--line); border-radius: 4px; min-width: 0; }
+.review-workbench .finding { display: none; padding: 1.25rem; border-bottom: 0; }
+.review-workbench .finding[data-selected] { display: block; }
+.review-workbench .finding-header { align-items: flex-start; flex-direction: column; gap: .65rem; }
+.review-workbench .finding-header h3 { font-size: clamp(1.3rem, 2vw, 1.65rem); }
+.review-workbench .finding-evidence { margin-top: 1rem; }
+.evidence-grid { gap: .8rem; }
+.evidence-pane { border-radius: 4px; padding: .9rem; }
+.evidence-pane blockquote { line-height: 1.6; }
+.finding-empty { padding: .8rem; color: var(--muted); }
+.review-entry summary { font-weight: 700; min-height: 44px; }
+.review-entry textarea { min-height: 6rem; }
+.review-entry select { max-width: 100%; }
+.page-card { max-width: 48rem; }
+.register-page .page-card, .admin-page .page-card, .sample-page .page-card { max-width: none; }
+.reading-page .page-card { max-width: 64rem; }
+.auth-page { max-width: 29rem; margin-inline: auto; padding-top: clamp(2rem, 7vh, 5rem); }
+.auth-page h1 { text-align: center; margin-bottom: 1.25rem; }
+.auth-page .page-card { padding: 1.75rem; }
+.auth-page form button { width: 100%; }
+.register-page .saved-list { margin-top: 1.25rem; border-top: 1px solid var(--line); }
+.register-page .saved-list li { padding: 1.15rem .65rem; border-top: 0; border-bottom: 1px solid var(--line); }
+.register-identity > a { font: 600 1.2rem/1.4 var(--editorial); }
+.register-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(17rem, .9fr); gap: 1rem; }
+.register-identity { min-width: 0; }
+.register-actions { display: flex; gap: .4rem 1rem; flex-wrap: wrap; align-items: baseline; }
+.register-actions > a { display: inline-flex; align-items: center; min-height: 44px; }
+.register-actions > details > summary { min-height: 44px; padding-block: .6rem; }
+.register-actions > details { margin: 0; min-width: 0; }
+.register-actions > details[open] { flex-basis: 100%; }
+.register-search { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: .35rem .8rem; align-items: end; }
+.register-search > label { grid-column: 1 / -1; }
+.register-search > div { display: flex; gap: .75rem; align-items: center; }
+.register-search > div > button { margin: 0; }
+.privacy-notice { padding: .8rem 1rem; background: var(--paper); border: 1px solid var(--line); border-radius: 4px; }
+.help-index { border-block: 1px solid var(--line); padding-block: .6rem; margin-block: 1.25rem; gap: .5rem 1.25rem; }
+.help-index a { display: inline-flex; align-items: center; min-height: 44px; }
+.reading-page .page-card > h2 { margin-top: 1.5rem; }
+.findings-list.empty-findings { display: none; }
+.register-page form:not(.history-form) { max-width: 38rem; }
+.history-form { background: var(--paper); border: 1px solid var(--line); padding: 1rem; border-radius: 4px; }
+.history-availability { font-size: .94rem; }
+.history-draft-page { padding-block-start: .9rem; }
+.history-draft-text { font-family: var(--editorial); line-height: 1.7; }
+@media (max-width: 58rem) {
+  .masthead-inner, main { width: min(100% - 2rem, 82rem); }
+  .masthead-inner { flex-wrap: wrap; gap: .2rem 1rem; padding-block: .45rem; }
+  .primary-nav { order: 3; flex: 1 0 100%; gap: 1.1rem; }
+  .primary-nav > a { min-height: 44px; }
+  .utility-nav { flex-wrap: nowrap; }
+  .intake-layout { grid-template-columns: minmax(0, 1fr); }
+  .review-workbench { grid-template-columns: minmax(0, 1fr); gap: .8rem; }
+  .finding-nav-list { max-height: 16rem; }
+  .register-row, .register-search { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 43rem) {
+  .masthead-inner { align-items: center; flex-direction: row; gap: .25rem .5rem; }
+  .brand { font-size: 1.1rem; }
+  .brand-mark { width: 25px; height: 25px; }
+  .utility-nav { gap: .2rem; }
+  .nav-menu summary { font-size: .84rem; gap: .35rem; padding-inline: .35rem; }
+  .primary-nav { border-top: 1px solid var(--line); }
+  main { padding-block-start: 1.4rem; }
+  .panel, .page-card, #out { padding: .9rem; }
+  .metrics > div { flex-direction: column; align-items: flex-start; gap: .25rem; padding: .6rem .4rem; }
+  .metrics dt { font-size: .78rem; }
+  .review-workbench .finding { padding: .85rem; }
+  .review-workbench .finding-header h3 { font-size: 1.25rem; }
+  .report-actions { gap: .4rem; }
+  .auth-page .page-card { padding: 1.1rem; }
+}
+@media print {
+  .finding-navigator, .masthead, .report-actions, .filters { display: none; }
+  .review-workbench { display: block; }
+  .review-workbench .finding:not([hidden]) { display: block; }
+}
+
 """
 
 SCRIPT = r"""
@@ -410,6 +562,7 @@ function openComparisonReview(currentIndex) {
     filter.value = 'all';
     filter.dispatchEvent(new Event('change', {bubbles: true}));
   }
+  selectFinding(review.closest('[data-finding]'));
   review.open = true;
   review.querySelector('summary').focus();
 }
@@ -655,6 +808,78 @@ function reviewPending(category, decision) {
   return decision === 'unresolved' || (category !== 'ok' && !['confirmed', 'corrected'].includes(decision));
 }
 
+
+function syncFindingNavigator(rows) {
+  const list = out.querySelector('.findings-list');
+  if (!list || !rows.length) return;
+  let workbench = list.closest('.review-workbench');
+  if (!workbench) {
+    workbench = document.createElement('div');
+    workbench.className = 'review-workbench';
+    const nav = document.createElement('aside');
+    nav.className = 'finding-navigator';
+    nav.setAttribute('aria-label', 'Citations in the current filter');
+    const heading = document.createElement('h3');
+    heading.textContent = 'Citations';
+    const buttons = document.createElement('div');
+    buttons.className = 'finding-nav-list';
+    nav.append(heading, buttons);
+    list.before(workbench);
+    workbench.append(nav, list);
+  }
+  const visible = rows.filter(row => !row.hidden);
+  const current = visible.find(row => row.hasAttribute('data-selected')) || visible[0];
+  const buttons = workbench.querySelector('.finding-nav-list');
+  // Keep buttons and focus stable when only the selected citation changes.
+  if (buttons.children.length !== visible.length ||
+      visible.some((row, index) => buttons.children[index]?.getAttribute('aria-controls') !== row.id)) {
+    buttons.replaceChildren();
+    for (const row of visible) {
+      if (!row.id) row.id = 'result-' + row.querySelector('h3').id;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.setAttribute('aria-controls', row.id);
+      const title = document.createElement('span');
+      title.className = 'finding-nav-title';
+      title.textContent = row.querySelector('h3').textContent;
+      const state = document.createElement('span');
+      state.className = 'finding-nav-state ' + (row.dataset.finding === 'unchecked' ? 'review' : row.dataset.finding);
+      state.textContent = row.querySelector('.badge').textContent;
+      button.append(title, state);
+      button.addEventListener('click', () => {
+        selectFinding(row);
+        if (window.matchMedia('(max-width: 58rem)').matches) {
+          const heading = row.querySelector('h3');
+          heading.setAttribute('tabindex', '-1');
+          heading.focus();
+        }
+      });
+      buttons.append(button);
+    }
+  }
+  if (!visible.length) {
+    const empty = document.createElement('p');
+    empty.className = 'finding-empty';
+    empty.textContent = 'No citations in the current filter.';
+    buttons.replaceChildren(empty);
+  }
+  list.classList.toggle('empty-findings', !visible.length);
+  selectFinding(current);
+}
+
+function selectFinding(row) {
+  for (const item of out.querySelectorAll('[data-finding]')) {
+    item.toggleAttribute('data-selected', item === row);
+  }
+  for (const button of out.querySelectorAll('.finding-nav-list button')) {
+    button.setAttribute('aria-pressed', String(row?.id === button.getAttribute('aria-controls')));
+  }
+  if (row) {
+    const evidence = row.querySelector('.finding-evidence');
+    if (evidence) evidence.open = true;
+  }
+}
+
 function updateReviewProgress(changedRow) {
   const filter = out.querySelector('#report-filter');
   if (!filter) return;
@@ -682,6 +907,7 @@ function updateReviewProgress(changedRow) {
     : filter.value === 'remaining' ? 'No items left in this review queue. Check any coverage warnings separately.'
       : 'No results match this filter.';
   if (status.textContent !== shownText) status.textContent = shownText;
+  syncFindingNavigator([...rows]);
   if (changedRow?.hidden) filter.focus();
 }
 
@@ -702,6 +928,7 @@ out.addEventListener('click', event => {
     filter.value = 'remaining';
     updateReviewProgress();
   }
+  selectFinding(row);
   const entry = row.querySelector('.review-entry');
   entry.open = true;
   entry.querySelector('summary').focus();
@@ -908,6 +1135,7 @@ async function reopenReview(id) {
         const entry = out.querySelector('[data-finding]:not([hidden]) .review-entry');
         if (entry) {
           lastPendingRow = entry.closest('[data-finding]');
+          selectFinding(lastPendingRow);
           entry.open = true;
           entry.querySelector('summary').focus();
         } else {
