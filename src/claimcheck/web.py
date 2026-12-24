@@ -29,6 +29,7 @@ from urllib.parse import parse_qs, urlsplit
 from xml.etree import ElementTree
 
 from .historical_web import ROUTE as HISTORY_ROUTE, TITLE as HISTORY_TITLE, historical_body, judis_body
+from .research_web import QUICK, READER, ResearchIndex, ResearchInput, search_body, quick_form, quick_result, label_url
 from . import judis_preview
 from .mail import Mailer
 from .oauth import OAuth, OAuthError
@@ -60,11 +61,12 @@ def page(title: str, body: str, user: User | None = None, script: bool = False, 
         current = active or {"Check a brief": "/", "Your account": "/account", "Users": "/admin",
                              "Saved reviews": "/saved-reviews", HISTORY_TITLE: HISTORY_ROUTE,
                              judis_preview.TITLE: HISTORY_ROUTE, "Coverage & help": "/coverage",
+                             "Quick citation": "/", "Judgment search": READER, "Judgment reader": READER,
                              "Fictional review": "/"}.get(title)
         def link(url: str, label: str) -> str:
             return (f'<a href="{url}"' + (' aria-current="page"' if url == current else "")
                     + f'>{escape(label)}</a>')
-        source_active = ' data-current' if current in (HISTORY_ROUTE, "/coverage") else ""
+        source_active = ' data-current' if current in (HISTORY_ROUTE, READER, "/coverage") else ""
         account_active = ' data-current' if current in ("/account", "/admin") else ""
         account = link("/account", "Account") + (link("/admin", "Users") if user.admin else "")
         nav = (
@@ -72,7 +74,7 @@ def page(title: str, body: str, user: User | None = None, script: bool = False, 
             + link("/", "Check a brief") + link("/saved-reviews", "Saved reviews") + '</nav>'
             '<nav class="utility-nav" aria-label="Sources and account">'
             f'<details class="nav-menu"{source_active}><summary>Sources &amp; help</summary>'
-            '<div class="nav-popover">' + link(HISTORY_ROUTE, HISTORY_TITLE) + link("/coverage", "Coverage & help")
+            '<div class="nav-popover">' + link(READER, "Judgment search") + link(HISTORY_ROUTE, HISTORY_TITLE) + link("/coverage", "Coverage & help")
             + '</div></details>'
             f'<details class="nav-menu"{account_active}><summary>Account</summary><div class="nav-popover">'
             + account + '<form method="post" action="/logout"><button type="submit">Sign out</button></form>'
@@ -80,6 +82,7 @@ def page(title: str, body: str, user: User | None = None, script: bool = False, 
         )
     main_class = {
         "Users": ' class="admin-page"', "Check a brief": ' class="brief-page"',
+        "Quick citation": ' class="quick-page"', "Judgment search": ' class="register-page history-page"', "Judgment reader": ' class="reading-page"',
         "Saved reviews": ' class="register-page"', HISTORY_TITLE: ' class="register-page history-page"',
         judis_preview.TITLE: ' class="reading-page"', "Your account": ' class="settings-page"',
         "Coverage & help": ' class="reading-page"', "Fictional review": ' class="sample-page"',
@@ -122,6 +125,7 @@ def home_page(user: User, cases: int, synthetic: int = 0, *, saved: str = "", sa
   </div>
 </div>
 <div id="intake-view">
+  <div class="workspace-tabs"><a href="/" aria-current="page">Full brief</a><a href="/quick-check">Quick citation</a></div>
   <p class="lead">Upload a document or paste the passages you want to verify.</p>
   <div id="resume-review" class="form-row workspace-notice" hidden>
     <p id="resume-summary" class="hint">A report is ready to review.</p>
@@ -419,7 +423,7 @@ def _source_context(finding: Finding) -> str:
         '<div class="judgment-source"><strong>' + escape(source.name) + '</strong>'
         + (f'<p class="hint">{escape(description)}</p>' if description else '')
         + (f'<p class="hint">{escape(citations)}</p>' if citations else '')
-        + mapping + f'<p>{link}</p></div>'
+        + mapping + f'<p>{link}</p><p><a href="{escape(label_url("name", source.name), quote=True)}">Find this judgment in the index</a></p></div>'
     )
 
 
@@ -538,7 +542,7 @@ def render_html(report: Report, *, interactive: bool = False, pdf: PDFBrief | No
         '<details class="report-options"><summary>More actions</summary><div>'
         '<button type="button" id="pin-baseline">Use as baseline</button>'
         '<button type="button" id="export-handoff">Download reviewer handoff</button>'
-        '<button type="button" id="export">Download JSON</button></div></details></div>'
+        '<button type="button" id="export">Download JSON</button><button type="button" id="open-authorities">Table of authorities</button></div></details></div>'
         if interactive else ""
     )
     out = [
@@ -557,7 +561,14 @@ def render_html(report: Report, *, interactive: bool = False, pdf: PDFBrief | No
             '<button type="button" id="cancel-save">Cancel</button></form>'
             '<p id="save-status" role="status"></p>'
         )
-        out.append('<section id="comparison" aria-label="Version comparison" hidden></section>')
+        out.append('<section id="comparison" aria-label="Version comparison" hidden></section>'
+                   '<section id="authorities-panel" aria-label="Table of authorities" hidden>'
+                   '<div class="form-row"><h3>Table of authorities</h3><button type="button" id="close-authorities">Close table</button></div>'
+                   '<p class="hint">All detected references in this review, including unchecked items. '
+                   'This is not filing clearance or a legal-status determination.</p>'
+                   '<div id="authorities-table" class="wide"></div><div class="report-actions">'
+                   '<button type="button" id="authorities-print">Print / Save PDF</button>'
+                   '<button type="button" id="authorities-docx">Download DOCX</button></div></section>')
     if pdf:
         pages = len(pdf.page_offsets)
         extracted = pages - len(pdf.unreadable_pages)
@@ -698,6 +709,7 @@ def make_server(
     providers = tuple((p.name, p.label) for p in oauth.providers.values()) if oauth else ()
     synthetic = sum(case.synthetic for case in corpus.cases)
     saved_reviews = SavedReviews(accounts.path)
+    research = ResearchIndex(corpus)
     busy = threading.Lock()  # one check at a time: bounds memory
 
     def record(event: str, **data) -> None:
@@ -800,6 +812,30 @@ def make_server(
                 return self.go("/login")
             if url.path == "/":
                 return self.html(home_page(user, len(corpus), synthetic, sample=url.query == "sample=1"))
+            if url.path == QUICK:
+                return self.html(page("Quick citation", quick_form(), user))
+            if url.path == READER or re.fullmatch(r"/judgments/[0-9a-f]{32}(/citations)?", url.path):
+                if not busy.acquire(blocking=False):
+                    return self.html(page("Judgment search", '<p role="alert">Another check is using the index. Try again shortly.</p>', user), 503)
+                try:
+                    if url.path == READER:
+                        code, body = search_body(research, url.query)
+                        title = "Judgment search"
+                    elif url.path.endswith("/citations"):
+                        if url.query:
+                            return self.reply(400, "Unexpected query.")
+                        try:
+                            accounts.limit(("checks", user.id))
+                        except Throttled:
+                            return self.reply(429, "Too many research checks. Try again shortly.")
+                        code, body = research.later_mentions(url.path.split("/")[2])
+                        title = "Judgment reader"
+                    else:
+                        code, body = research.judgment(url.path.rsplit("/", 1)[1], url.query)
+                        title = "Judgment reader"
+                    return self.html(page(title, body, user), code)
+                finally:
+                    busy.release()
             if url.path == "/sample-review":
                 return self.html(sample_review_page(user))
             if url.path == HISTORY_ROUTE:
@@ -845,6 +881,8 @@ def make_server(
                 return self.reply(401, "Please sign in again.")
             if path == "/check":
                 return self.check(user)
+            if path == QUICK:
+                return self.quick_check(user)
             if path == "/saved-reviews":
                 return self.save_review(user)
             delete_match = re.fullmatch(r"/saved-reviews/([0-9a-f]{32})/delete", path)
@@ -872,6 +910,46 @@ def make_server(
             except ValueError:
                 return self.reply(400, "The form could not be read.")
             action(user, form)
+
+        def quick_check(self, user: User) -> None:
+            try:
+                accounts.limit(("checks", user.id))
+            except Throttled:
+                self.close_connection = True
+                return self.html(page("Quick citation", _alert("Too many checks. Try again in 15 minutes.") + quick_form(), user), 429)
+            raw = self.body(MAX_FORM, "The form is too large.")
+            if raw is None:
+                return
+            try:
+                fields = parse_qs(raw.decode(), keep_blank_values=True, strict_parsing=True, max_num_fields=2)
+                if set(fields) - {"citation", "quote"} or any(len(v) != 1 for v in fields.values()):
+                    raise ValueError
+                citation, quote = fields.get("citation", [""])[0], fields.get("quote", [""])[0]
+            except (ValueError, UnicodeError):
+                return self.html(page("Quick citation", _alert("The form could not be read.") + quick_form(), user), 400)
+            if not busy.acquire(blocking=False):
+                return self.html(page("Quick citation", _alert("Another check is running. Try again shortly.") + quick_form(citation, quote), user), 503)
+            try:
+                def render(finding: Finding) -> str:
+                    label, tone = _FINDING_LABELS[finding.status]
+                    return (f'<article class="finding {tone}"><header class="finding-header">'
+                            f'<h3>{escape(finding.claim.citation.raw)}</h3><span class="badge">{label}</span></header>'
+                            f'<p class="finding-reason">{escape(finding.reason)}</p>'
+                            + _citation_candidates_html(finding)
+                            + (_evidence_html(finding, expanded=True) if finding.source or finding.evidence or finding.claim.text else "")
+                            + f'<p class="hint report-footnote">{escape(corpus.note())}</p></article>')
+                code, body = quick_result(research, citation, quote, render)
+                record("quick_check_completed", user=user.id)
+                return self.html(page("Quick citation", body, user), code)
+            except ResearchInput as e:
+                return self.html(page("Quick citation", _alert(str(e)) + quick_form(citation[:240], quote[:1000]), user), 400)
+            except Exception as e:
+                print(f"quick check failed: {type(e).__name__}", file=sys.stderr)
+                return self.html(page("Quick citation", _alert("The check failed. Nothing was verified.") + quick_form(), user), 500)
+            finally:
+                for case in corpus.cases:
+                    case.clear_caches()
+                busy.release()
 
         def save_review(self, user: User) -> None:
             raw = self.body(MAX_SAVE, "The saved review is too large. Download a copy instead.")

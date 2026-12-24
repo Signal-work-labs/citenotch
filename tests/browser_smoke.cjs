@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const path = require('node:path');
 const { chromium } = require('playwright');
 
 async function run() {
@@ -35,6 +36,26 @@ async function run() {
     assert.equal(await page.locator('[data-review-note]').inputValue(), 'Check the independently held source.');
     await page.getByText('PDF page 3', { exact: true }).waitFor();
     assert.equal(await location.count(), 0);
+    await page.locator('.report-options summary').click();
+    await page.getByRole('button', {name:'Table of authorities', exact:true}).click();
+    const panel=page.locator('#authorities-panel');
+    await panel.waitFor();
+    assert.match(await panel.innerText(), /Alder v\. Birch/);
+    assert.match(await panel.innerText(), /Unresolved/);
+    const downloadPromise=page.waitForEvent('download');
+    await page.getByRole('button',{name:'Download DOCX',exact:true}).click();
+    await (await downloadPromise).saveAs(path.join(path.dirname(fixture),'authorities.docx'));
+    await page.evaluate(()=>document.body.classList.add('printing-authorities'));
+    await page.emulateMedia({media:'print'});
+    await page.pdf({path:path.join(path.dirname(fixture),'authorities.pdf'),format:'A4',landscape:true});
+    await page.emulateMedia({media:'screen'});
+    await page.goto(url+'/quick-check');
+    await page.getByLabel('Citation or case name').fill('2025 INSC 1111');
+    await page.getByLabel('Optional quotation').fill('The fictional record contains evidence for this test.');
+    await page.getByRole('button',{name:'Check citation or quotation'}).click();
+    await page.getByText('quote matches the cited case word for word').waitFor();
+    await page.getByRole('link',{name:'Fictional Alder v. Cedar',exact:true}).click();
+    await page.getByText('Indexed extracted text', {exact:false}).waitFor();
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();
