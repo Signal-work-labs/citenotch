@@ -73,7 +73,13 @@ with tempfile.TemporaryDirectory(dir=RAM_DIR) as tmp:
         result=json.loads(body)
         assert result["report"]["pdf"]["ocr_pages"]==[1] and result["report"]["pdf"]["unreadable_pages"]==[]
         assert any(f["citation_key"]=="2025 insc 1111" for f in result["report"]["findings"])
-        assert result["report"]["worst"]=="needs_review"
+        # The OCR coverage warning must prevent an all-verified result.
+        # The automated verifier can independently find a more severe problem
+        # than needs_review in the recognized fictional brief.
+        assert result["report"]["worst"] in {"needs_review", "proposition_unsupported", "quote_mismatch",
+                                               "citation_mismatch", "not_found"}, result["report"]["worst"]
+        assert any("OCR transcribed PDF pages 1" in warning for warning in result["report"]["coverage_warnings"])
+        print("OCR-extracted citation present; overall report status:", result["report"]["worst"])
         assert "OCR-transcribed" in result["html"] and "manually check" in result["html"]
         assert not list(RAM_DIR.glob("citenotch-ocr-*")), "upload RAM directory not cleaned"
         print("PASS: actual raster-only PDF OCR, page provenance, explicit human review, authentication, cleanup")
