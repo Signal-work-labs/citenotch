@@ -27,7 +27,7 @@ citation status compares the recognized text against the corpus, not the
 original image. OCR coverage warnings prevent an all-verified report status.
 No legal status conclusion is supplied.
 
-The CI probe uses a fictional raster-only PDF generated in RAM and the actual
+The CI probe uses the 26 KiB checked-in fictional raster-only PDF (synthetic rendered text embedded as an image, hash pinned; no text layer) and the actual
 authenticated HTTP upload endpoint, proving no-ocr rejection, explicit
 recognition, citation extraction, page provenance and RAM cleanup. Do not
 enable this image on production until its exact ARM64 build, actual OCR
