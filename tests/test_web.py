@@ -463,3 +463,34 @@ def test_unchecked_reason_summary_keeps_distinct_references_and_does_not_invent_
     assert "<li>1: Unsupported citation formats</li>" in report["html"]
     assert "Counts cover distinct detected references" in report["html"]
     assert "Not in this corpus" not in report["html"]
+
+
+def test_stitch_primary_navigation_keeps_secondary_tools_and_admin_separate(site):
+    member = site.sign_in("junior@firm.in")
+    code, body, _ = site.call("/", cookie=member)
+    assert code == 200
+    primary = body.split('<nav class="primary-nav"', 1)[1].split("</nav>", 1)[0]
+    assert 'href="/"' in primary and 'href="/saved-reviews"' in primary
+    assert "/historical-citations" not in primary and "/admin" not in primary
+    utility = body.split('<nav class="utility-nav"', 1)[1].split("</nav>", 1)[0]
+    assert "Sources &amp; help" in utility and 'href="/historical-citations"' in utility
+    assert 'href="/coverage"' in utility and 'href="/account"' in utility
+    assert 'href="/admin"' not in utility
+    admin = site.sign_in("boss@firm.in")
+    assert 'href="/admin"' in site.call("/", cookie=admin)[1]
+    assert site.call("/historical-citations", cookie=member)[0] == 200
+
+
+def test_stitch_fonts_are_local_allowlisted_and_csp_remains_restrictive(site):
+    code, body, headers = site.call("/login")
+    assert code == 200
+    policy = headers["Content-Security-Policy"]
+    assert "default-src 'none'" in policy and "font-src 'self'" in policy
+    assert "script-src 'sha256-" in policy and "style-src 'sha256-" in policy
+    assert "fonts.googleapis.com" not in body and "cdn.tailwindcss.com" not in body
+    for filename in ("source-sans-3.woff2", "source-serif-4.woff2"):
+        with OPENER.open(site.url + "/fonts/" + filename) as response:
+            assert response.headers.get_content_type() == "font/woff2"
+            assert response.headers.get("Set-Cookie") is None
+            assert response.read(4) == b"wOF2"
+    assert site.call("/fonts/../../web.py")[0] == 303

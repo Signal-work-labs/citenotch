@@ -39,7 +39,7 @@ from .models import SEVERITY, Finding, Report, Status
 from .pdf import MAX_PAGES, PDFBrief, PDFInputError, read_pdf
 from .saved_reviews import MAX_SAVE, SavedReviews, SaveError
 from .verify import Verifier
-from .web_assets import APP_ICON, SCRIPT, STYLE
+from .web_assets import APP_ICON, FONT_FILES, SCRIPT, STYLE
 
 MAX_UPLOAD = 5_000_000
 MAX_TEXT = 400_000  # characters, roughly a 130-page brief
@@ -48,27 +48,42 @@ COOKIE = "__Host-claimcheck"
 STATE_COOKIE = "__Host-claimcheck-signin"
 _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 
-_CSP = "default-src 'none'; connect-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; " + "; ".join(
+_CSP = "default-src 'none'; connect-src 'self'; img-src 'self'; font-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; " + "; ".join(
     f"{kind}-src 'sha256-{base64.b64encode(hashlib.sha256(code.encode()).digest()).decode()}'"
     for kind, code in (("script", SCRIPT), ("style", STYLE))
 )
 
 
-def page(title: str, body: str, user: User | None = None, script: bool = False, heading: str = "") -> str:
+def page(title: str, body: str, user: User | None = None, script: bool = False, heading: str = "", active: str = "") -> str:
     nav = ""
     if user:
-        links = [("/", "Check a brief"), ("/saved-reviews", "Saved reviews"), (HISTORY_ROUTE, HISTORY_TITLE), ("/coverage", "Coverage & help"), ("/account", "Account")]
-        if user.admin:
-            links.insert(1, ("/admin", "Users"))
-        current = {"Check a brief": "/", "Your account": "/account", "Users": "/admin",
-                   "Saved reviews": "/saved-reviews", HISTORY_TITLE: HISTORY_ROUTE, "Coverage & help": "/coverage"}.get(title)
-        items = "".join(
-            f'<a href="{url}"' + (' aria-current="page"' if url == current else "") + f'>{escape(label)}</a>'
-            for url, label in links
+        current = active or {"Check a brief": "/", "Your account": "/account", "Users": "/admin",
+                             "Saved reviews": "/saved-reviews", HISTORY_TITLE: HISTORY_ROUTE,
+                             judis_preview.TITLE: HISTORY_ROUTE, "Coverage & help": "/coverage",
+                             "Fictional review": "/"}.get(title)
+        def link(url: str, label: str) -> str:
+            return (f'<a href="{url}"' + (' aria-current="page"' if url == current else "")
+                    + f'>{escape(label)}</a>')
+        source_active = ' data-current' if current in (HISTORY_ROUTE, "/coverage") else ""
+        account_active = ' data-current' if current in ("/account", "/admin") else ""
+        account = link("/account", "Account") + (link("/admin", "Users") if user.admin else "")
+        nav = (
+            '<nav class="primary-nav" aria-label="Main">'
+            + link("/", "Check a brief") + link("/saved-reviews", "Saved reviews") + '</nav>'
+            '<nav class="utility-nav" aria-label="Sources and account">'
+            f'<details class="nav-menu"{source_active}><summary>Sources &amp; help</summary>'
+            '<div class="nav-popover">' + link(HISTORY_ROUTE, HISTORY_TITLE) + link("/coverage", "Coverage & help")
+            + '</div></details>'
+            f'<details class="nav-menu"{account_active}><summary>Account</summary><div class="nav-popover">'
+            + account + '<form method="post" action="/logout"><button type="submit">Sign out</button></form>'
+            '</div></details></nav>'
         )
-        nav = (f'<nav aria-label="Main">{items}'
-               '<form method="post" action="/logout"><button>Sign out</button></form></nav>')
-    main_class = {"Users": ' class="admin-page"', "Check a brief": ' class="brief-page"'}.get(title, "")
+    main_class = {
+        "Users": ' class="admin-page"', "Check a brief": ' class="brief-page"',
+        "Saved reviews": ' class="register-page"', HISTORY_TITLE: ' class="register-page history-page"',
+        judis_preview.TITLE: ' class="reading-page"', "Your account": ' class="settings-page"',
+        "Coverage & help": ' class="reading-page"', "Fictional review": ' class="sample-page"',
+    }.get(title, ' class="auth-page"' if not user else "")
     if not script:
         body = f'<div class="page-card">{body}</div>'
     return (
@@ -112,9 +127,11 @@ def home_page(user: User, cases: int, synthetic: int = 0, *, saved: str = "", sa
     <p id="resume-summary" class="hint">A report is ready to review.</p>
     <button id="view-report" type="button">Return to results</button>
   </div>
-  <form id="brief" class="panel intake-card" method="post" action="/check" aria-label="Brief input">
+  <div class="intake-layout"><form id="brief" class="panel intake-card" method="post" action="/check" aria-label="Brief input">
     <div id="upload-panel" hidden>
       <div id="file-picker">
+        <h2>Upload your brief</h2>
+        <p class="hint">Choose a document to check its citations against the configured corpus.</p>
         <label class="file-button primary" for="file">
           <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13V3m-4 4 4-4 4 4M3 12v5h14v-5"/></svg>
           <span>Upload a brief</span>
@@ -144,9 +161,11 @@ def home_page(user: User, cases: int, synthetic: int = 0, *, saved: str = "", sa
     <p class="hint"><a href="/sample-review">Explore a fictional review</a> · No upload needed</p>
   </form>
   <aside class="brief-guardrails hint" aria-label="Coverage and data handling">
+    <h2>Before you check</h2>
     <p><strong>Corpus coverage.</strong> {cases:,} {case_label}{coverage}. Check missing citations independently, and review the source before relying on a finding.</p>
     <p><strong>Data handling.</strong> Brief text is processed in memory. Saved reviews can contain excerpts. If enabled, audit logging records check details.</p>
-  </aside>
+    <p><a href="/coverage">See coverage and limitations</a></p>
+  </aside></div>
 </div>
 <div id="review-view" hidden>
   <div class="form-row review-toolbar">
@@ -157,7 +176,7 @@ def home_page(user: User, cases: int, synthetic: int = 0, *, saved: str = "", sa
     <button id="edit-input" type="button">Edit brief</button>
   </div>
   <section id="out" data-saved-review="{escape(saved)}" class="panel" tabindex="-1" aria-label="Check results"></section>
-</div>""", user, script=True, heading="Check citations in a brief")
+</div>""", user, script=True, heading="Check citations in a brief", active="/saved-reviews" if saved else "/")
 
 
 def saved_reviews_page(user: User, rows: list, query: str, error: str = "") -> str:
@@ -169,9 +188,10 @@ def saved_reviews_page(user: User, rows: list, query: str, error: str = "") -> s
         review_id = row["id"]
         resume = (f'<a href="/saved-reviews/{review_id}#pending">Resume pending review</a>' if remaining else "")
         results.append(
-            f'<li><a href="/saved-reviews/{review_id}"><strong>{title}</strong></a>'
-            f'<p class="hint">Updated {escape(row["updated"])} UTC · {status}</p>'
-            f'<p><a href="/saved-reviews/{review_id}#compare">Compare a revision</a></p>'
+            f'<li class="register-row"><div class="register-identity"><a href="/saved-reviews/{review_id}"><strong>{title}</strong></a>'
+            f'<p class="hint">Updated {escape(row["updated"])} UTC · {status}</p></div>'
+            '<div class="register-actions">'
+            f'<a href="/saved-reviews/{review_id}#compare">Compare a revision</a>'
             f'{resume}'
             '<details><summary>Rename review</summary>'
             f'<form method="post" action="/saved-reviews/{review_id}/rename">'
@@ -181,7 +201,7 @@ def saved_reviews_page(user: User, rows: list, query: str, error: str = "") -> s
             '<button type="submit">Save title</button></form></details>'
             '<details><summary>Delete review</summary>'
             f'<form method="post" action="/saved-reviews/{review_id}/delete">'
-            '<button type="submit">Delete permanently</button></form></details></li>'
+            '<button type="submit">Delete permanently</button></form></details></div></li>'
         )
     listing = f'<ul class="saved-list">{"".join(results)}</ul>' if results else (
         '<p>No saved reviews match your search.</p>' if query else '<p>No saved reviews yet. Save a report after checking a brief.</p>'
@@ -189,8 +209,8 @@ def saved_reviews_page(user: User, rows: list, query: str, error: str = "") -> s
     notice = f'<p role="alert">{escape(error)}</p>' if error else ""
     return page("Saved reviews", f"""
 {notice}
-<p>Your saved reports are private to your account. They can contain excerpts and reviewer notes.</p>
-<form method="get" action="/saved-reviews">
+<p class="privacy-notice">Your saved reports are private to your account. They can contain excerpts and reviewer notes.</p>
+<form class="register-search" method="get" action="/saved-reviews">
 <label for="review-query">Search by title</label>
 <input id="review-query" name="q" maxlength="120" value="{escape(query)}" type="search">
 <div><button type="submit">Search</button> <a href="/saved-reviews">Clear search</a></div>
@@ -201,12 +221,14 @@ def coverage_page(user: User, count: int, synthetic: int) -> str:
     sample_label = "Try the fictional sample" if synthetic == count else "Try the Supreme Court sample"
     return page("Coverage & help", f"""
 <p>The configured corpus contains {count:,} cases, including {synthetic:,} fictional examples.</p>
-<h2>Citation formats</h2>
+<nav class="help-index" aria-label="On this page"><a href="#formats">Citation formats</a><a href="#results">Review results</a><a href="#files">Files and saving</a><a href="#historical">Historical citations</a></nav>
+<h2 id="formats">Citation formats</h2>
 <p>CiteNotch reads full SCR, SCC, SCC OnLine SC, AIR SC and INSC citations, along with reporter citations in the general case format. The configured corpus determines which cases it can verify.</p>
-<h2>Review results</h2>
+<h2 id="results">Review results</h2>
 <p>“Missing from corpus” means the checker could not locate the authority in its loaded index. Verify it against an authoritative source. Unchecked references and unreadable PDF pages need manual review.</p>
-<h2>Files and saving</h2>
+<h2 id="files">Files and saving</h2>
 <p>Paste text or upload TXT, DOCX or a text-based PDF. Saving keeps the report, excerpts, notes and any comparison baseline. The uploaded file stays out of Saved reviews.</p>
+<h2 id="historical">Historical citations</h2><p>The <a href="/historical-citations">historical citation catalog</a> searches exact citation metadata separately from the quote-checking corpus. A review-only judgment draft is not verified evidence for a quote. Check the original official source independently.</p>
 <a class="button" href="/?sample=1">{sample_label}</a>""", user)
 
 
@@ -520,7 +542,7 @@ def render_html(report: Report, *, interactive: bool = False, pdf: PDFBrief | No
         if interactive else ""
     )
     out = [
-        '<header class="report-bar"><div><span class="report-kicker">Brief review</span>'
+        '<header class="report-bar"><div>'
         f'<h2>Citation findings</h2><p>{summary}</p></div>{download}</header>',
         f'<dl class="metrics"><div><dt>Flagged or inconclusive</dt><dd>{checked - verified:,}</dd></div>'
         f'<div><dt>Not checked</dt><dd>{unchecked:,}</dd></div>'
@@ -687,11 +709,11 @@ def make_server(
         timeout = 30
 
         # -- plumbing ---------------------------------------------------------------------------
-        def reply(self, code: int, body: str, kind: str = "text/plain", **headers: str) -> None:
-            raw = body.encode()
+        def reply(self, code: int, body: str | bytes, kind: str = "text/plain", **headers: str) -> None:
+            raw = body if isinstance(body, bytes) else body.encode()
             self.send_response(code)
             for k, v in {
-                "Content-Type": f"{kind}; charset=utf-8", "Content-Length": str(len(raw)), "Cache-Control": "no-store",
+                "Content-Type": kind if isinstance(body, bytes) else f"{kind}; charset=utf-8", "Content-Length": str(len(raw)), "Cache-Control": "no-store",
                 "Content-Security-Policy": _CSP, "X-Content-Type-Options": "nosniff", "Referrer-Policy": "same-origin",
                 **{k.replace("_", "-"): v for k, v in headers.items()},
             }.items():
@@ -750,6 +772,8 @@ def make_server(
             url = urlsplit(self.path)
             if url.path == "/favicon.svg":
                 return self.reply(200, APP_ICON, "image/svg+xml")
+            if url.path in FONT_FILES:
+                return self.reply(200, FONT_FILES[url.path], "font/woff2", Cache_Control="public, max-age=604800")
             if url.path == "/health":
                 return self.reply(200, "ok")
             if url.path == "/set-password":
