@@ -32,10 +32,10 @@ def raster_pdf(root: Path) -> bytes:
     font = DictionaryObject({NameObject("/Type"): NameObject("/Font"),
                              NameObject("/Subtype"): NameObject("/Type1"),
                              NameObject("/BaseFont"): NameObject("/Helvetica")})
-    page[NameObject("/Resources")] = DictionaryObject({NameObject("/Font"): DictionaryObject({NameObject("/F1"): font})})
+    page[NameObject("/Resources")] = DictionaryObject({NameObject("/Font"): DictionaryObject({NameObject("/F1"): writer._add_object(font)})})
     stream = DecodedStreamObject()
     stream.set_data(b"BT /F1 26 Tf 30 310 Td (Fictional case citation) Tj 0 -45 Td (2025 INSC 1111) Tj ET")
-    page[NameObject("/Contents")] = stream
+    page[NameObject("/Contents")] = writer._add_object(stream)
     original = root / "original.pdf"
     with original.open("wb") as file:
         writer.write(file)
@@ -47,7 +47,7 @@ def raster_pdf(root: Path) -> bytes:
     assert match
     width,height = map(int, match.groups())
     pixels = pgm[match.end():]
-    assert len(pixels) == width*height
+    assert len(pixels) == width*height and sum(pixel < 128 for pixel in pixels) > 100, "Fixture rendering is blank."
     image = DecodedStreamObject()
     image.set_data(pixels)
     for name, value in (("/Type",NameObject("/XObject")),("/Subtype",NameObject("/Image")),
@@ -56,10 +56,10 @@ def raster_pdf(root: Path) -> bytes:
         image[NameObject(name)] = value
     scanned = PdfWriter()
     sheet = scanned.add_blank_page(width=600,height=400)
-    sheet[NameObject("/Resources")] = DictionaryObject({NameObject("/XObject"):DictionaryObject({NameObject("/Scan"):image})})
+    sheet[NameObject("/Resources")] = DictionaryObject({NameObject("/XObject"):DictionaryObject({NameObject("/Scan"):scanned._add_object(image)})})
     draw = DecodedStreamObject()
     draw.set_data(b"q 600 0 0 400 0 0 cm /Scan Do Q")
-    sheet[NameObject("/Contents")]=draw
+    sheet[NameObject("/Contents")]=scanned._add_object(draw)
     output=io.BytesIO()
     scanned.write(output)
     return output.getvalue()
