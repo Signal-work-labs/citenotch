@@ -147,3 +147,34 @@ def test_unchecked_text_reference_never_guesses_a_page(site):
     payload = json.loads(body)
     assert payload["report"]["unchecked"] == ["(2026) 4 XYZ 9"]
     assert "pdf" not in payload["report"] and "data-pdf-page" not in payload["html"]
+
+
+def test_opt_in_ocr_provenance_and_unreadable_pages():
+    calls = []
+    def transcribe(page):
+        calls.append(page)
+        return "Fictional 2025 INSC 1113." if page == 2 else ""
+    result = read_pdf(make_pdf("Text layer", "", ""), 1000, ocr=transcribe)
+    assert calls == [2, 3]
+    assert result.ocr_pages == (2,)
+    assert result.unreadable_pages == (3,)
+    assert result.page(result.text.index("Fictional")) == 2
+    assert any("OCR transcribed PDF pages 2" in warning for warning in result.warnings())
+    assert any("PDF pages 3" in warning for warning in result.warnings())
+
+
+def test_all_scan_pages_can_be_extracted_only_with_opt_in():
+    data = make_pdf("")
+    with pytest.raises(PDFInputError, match="No text"):
+        read_pdf(data, 1000)
+    result = read_pdf(data, 1000, ocr=lambda _: "Fictional scanned document.")
+    assert result.ocr_pages == (1,) and result.unreadable_pages == ()
+    assert "OCR can misread" in result.warnings()[0]
+
+
+def test_ocr_disabled_by_default(site):
+    cookie = site.sign_in("junior@firm.in")
+    assert 'id="use-ocr"' not in site.call("/", cookie=cookie)[1]
+    code, body, _ = site.call("/check", make_pdf("Text"), cookie=cookie,
+                              **{"X-CiteNotch-OCR": "1"})
+    assert code == 400 and "not enabled" in body

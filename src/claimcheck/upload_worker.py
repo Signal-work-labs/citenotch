@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import json
 import sys
+import os
+from pathlib import Path
 
 
 def _limit_process() -> None:
@@ -33,10 +35,21 @@ def main() -> None:
         if len(raw) > MAX_UPLOAD:
             raise BadInput("The file is too large (limit 5 MB).")
         if raw.startswith(b"%PDF-"):
-            pdf = _read_pdf(raw)
+            if os.environ.get("CITENOTCH_OCR_RAM"):
+                from .ocr import LocalOCR
+                from .pdf import PDFInputError, read_pdf
+                from .web import MAX_TEXT
+                try:
+                    engine = LocalOCR(raw, Path(os.environ["CITENOTCH_OCR_RAM"]))
+                    pdf = read_pdf(raw, MAX_TEXT, ocr=engine.page)
+                except (ValueError, PDFInputError) as exc:
+                    raise BadInput(str(exc)) from None
+            else:
+                pdf = _read_pdf(raw)
             result = {"text": pdf.text, "pdf": {
                 "page_offsets": pdf.page_offsets, "unreadable_pages": pdf.unreadable_pages,
                 "skipped_running_headers": pdf.skipped_running_headers,
+                "ocr_pages": pdf.ocr_pages,
             }}
         else:
             result = {"text": read_document(raw), "pdf": None}

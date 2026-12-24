@@ -131,3 +131,25 @@ jobs:
             --mount "type=bind,source=$RUNNER_TEMP/citenotch-image.tar,target=/image.tar,readonly" \
             aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
             image --input /image.tar --scanners vuln --severity HIGH,CRITICAL --exit-code 1
+
+  ocr-candidate-audit:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Build optional source-locked OCR candidate
+        run: docker build --pull --target ocr-candidate --tag citenotch-ocr:local .
+      - name: Run actual scanned PDF OCR with no network or root
+        run: |
+          docker run --rm --network none --read-only --user 1001:1001 \
+            --cap-drop ALL --security-opt no-new-privileges --shm-size=64m \
+            --entrypoint python citenotch-ocr:local scripts/probe_ocr_candidate.py
+      - name: Scan exact optional OCR image for high and critical vulnerabilities
+        run: |
+          docker save citenotch-ocr:local -o "$RUNNER_TEMP/citenotch-ocr-image.tar"
+          chmod 0444 "$RUNNER_TEMP/citenotch-ocr-image.tar"
+          docker run --rm --cap-drop ALL --security-opt no-new-privileges \
+            --mount "type=bind,source=$RUNNER_TEMP/citenotch-ocr-image.tar,target=/image.tar,readonly" \
+            aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 image --input /image.tar --scanners vuln --severity HIGH,CRITICAL --exit-code 1

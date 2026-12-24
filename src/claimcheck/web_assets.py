@@ -434,6 +434,7 @@ h3 { font-size: 1.125rem; }
 .quick-result .finding { padding: .8rem 0; }
 .quick-result .evidence-grid { grid-template-columns: minmax(0, 1fr); }
 @media (max-width: 58rem) { .quick-layout { grid-template-columns: minmax(0,1fr); } .quick-result { border-inline-start: 0; border-block-start: 1px solid var(--line); padding-inline-start:0; padding-block-start:1rem; } }
+.ocr-choice { display: flex; align-items:center; gap:.6rem; min-height:44px; }
 .quick-form { max-width: 50rem; margin-block: 1.2rem; }
 .quick-form textarea { min-height: 6.5rem; }
 .quick-form button { margin-top: .75rem; }
@@ -475,6 +476,8 @@ const clear = document.getElementById('clear');
 const actions = document.getElementById('brief-actions');
 const text = document.getElementById('text');
 const file = document.getElementById('file');
+const ocrChoice = document.getElementById('use-ocr');
+ocrChoice?.addEventListener('change', inputChanged);
 const count = document.getElementById('count');
 const modes = document.getElementById('brief-modes');
 const pasteMode = document.getElementById('mode-paste');
@@ -1460,11 +1463,12 @@ form.addEventListener('submit', async event => {
   const controls = [submit, clear, text, file, pasteMode, uploadMode, removeFile, viewReport];
   for (const field of controls) field.disabled = true;
   out.setAttribute('aria-busy', 'true');
-  message('Checking citations, quotations, and claims…');
+  const useOCR = Boolean(selected && ocrChoice?.checked && selected.name.toLowerCase().endsWith('.pdf'));
+  message(useOCR ? 'Extracting PDF text and attempting local OCR before checking citations…' : 'Checking citations, quotations, and claims…');
   try {
     const response = await fetch('/check', {
       method: 'POST', body: selected || text.value,
-      headers: {'Content-Type': 'application/octet-stream', 'Accept': 'application/json'}
+      headers: {'Content-Type': 'application/octet-stream', 'Accept': 'application/json', ...(useOCR ? {'X-CiteNotch-OCR':'1'} : {})}
     });
     if (response.status === 401) {
       message('Your session expired. Sign in again in a new tab, then retry here.', true);

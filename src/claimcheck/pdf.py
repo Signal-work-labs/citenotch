@@ -7,6 +7,7 @@ import re
 from bisect import bisect_right
 from collections import Counter
 from dataclasses import dataclass
+from typing import Callable
 
 MAX_PAGES = 200
 MAX_PAGE_STREAM = 2_000_000
@@ -49,18 +50,23 @@ class PDFBrief:
     page_offsets: tuple[int, ...]
     unreadable_pages: tuple[int, ...]
     skipped_running_headers: int = 0
+    ocr_pages: tuple[int, ...] = ()
 
     def page(self, offset: int) -> int:
         return bisect_right(self.page_offsets, offset)
 
     def warnings(self) -> list[str]:
-        if not self.unreadable_pages:
-            return []
-        pages = ", ".join(map(str, self.unreadable_pages))
-        return [f"No text could be extracted from PDF pages {pages}. Review those pages or use an OCR copy."]
+        warnings = []
+        if self.unreadable_pages:
+            pages = ", ".join(map(str, self.unreadable_pages))
+            warnings.append(f"No text could be extracted from PDF pages {pages}. Review those pages or use an OCR copy.")
+        if self.ocr_pages:
+            pages = ", ".join(map(str, self.ocr_pages))
+            warnings.append(f"Local OCR transcribed PDF pages {pages}. OCR can misread or omit citations and quotations. Review every OCR page against the original.")
+        return warnings
 
 
-def read_pdf(data: bytes, max_text: int) -> PDFBrief:
+def read_pdf(data: bytes, max_text: int, *, ocr: Callable[[int], str] | None = None) -> PDFBrief:
     try:
         from pypdf import PdfReader
     except ImportError:
@@ -68,6 +74,7 @@ def read_pdf(data: bytes, max_text: int) -> PDFBrief:
 
     parts: list[str] = []
     unreadable: list[int] = []
+    ocr_pages: list[int] = []
     length = 0
     try:
         with PdfReader(io.BytesIO(data), strict=True) as reader:
@@ -80,6 +87,10 @@ def read_pdf(data: bytes, max_text: int) -> PDFBrief:
                 if contents is not None and len(contents.get_data()) > MAX_PAGE_STREAM:
                     raise PDFInputError(f"PDF page {number} is too complex to check. Upload a TXT or DOCX copy.")
                 text = page.extract_text().strip()
+                if not text and ocr is not None:
+                    text = ocr(number).strip()
+                    if text:
+                        ocr_pages.append(number)
                 if not text:
                     unreadable.append(number)
                 parts.append(text)
@@ -99,4 +110,4 @@ def read_pdf(data: bytes, max_text: int) -> PDFBrief:
     for part in parts:
         offsets.append(length)
         length += len(part) + 2
-    return PDFBrief("\n\n".join(parts), tuple(offsets), tuple(unreadable), skipped)
+    return PDFBrief("\n\n".join(parts), tuple(offsets), tuple(unreadable), skipped, tuple(ocr_pages))
