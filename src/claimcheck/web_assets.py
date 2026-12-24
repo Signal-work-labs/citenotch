@@ -425,6 +425,36 @@ h3 { font-size: 1.125rem; }
   .review-workbench .finding:not([hidden]) { display: block; }
 }
 
+.workspace-tabs { display: flex; gap: 1.2rem; border-bottom: 1px solid var(--line); margin: .4rem 0 1.25rem; }
+.workspace-tabs a { min-height: 44px; display: inline-flex; align-items: center; text-decoration: none; font-weight: 600; border-bottom: 2px solid transparent; }
+.workspace-tabs [aria-current=page] { border-color: var(--accent); font-weight: 700; }
+.quick-page .page-card { max-width: 72rem; }
+.quick-layout { display: grid; grid-template-columns: minmax(17rem,.85fr) minmax(0,1.15fr); gap: 1.5rem; align-items: start; }
+.quick-result { border-inline-start: 1px solid var(--line); padding-inline-start: 1.25rem; min-width:0; }
+.quick-result .finding { padding: .8rem 0; }
+.quick-result .evidence-grid { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 58rem) { .quick-layout { grid-template-columns: minmax(0,1fr); } .quick-result { border-inline-start: 0; border-block-start: 1px solid var(--line); padding-inline-start:0; padding-block-start:1rem; } }
+.quick-form { max-width: 50rem; margin-block: 1.2rem; }
+.quick-form textarea { min-height: 6.5rem; }
+.quick-form button { margin-top: .75rem; }
+.quick-page .report-bar { margin-top: 1.25rem; }
+.quote-hit { padding: 1rem 0; border-top: 1px solid var(--line); }
+.quote-hit blockquote { font-family: var(--editorial); line-height: 1.6; }
+.history-pagination { margin-block: 1rem; }
+
+#authorities-panel { border: 1px solid var(--line); padding: 1rem; margin-block: .8rem; background: var(--paper); }
+#authority-provenance { overflow-wrap: anywhere; margin-bottom: .8rem; }
+.authority-table { font-size: .85rem; background: var(--surface); }
+.authority-table th { min-width: 8rem; }
+.authority-table td { white-space: pre-wrap; vertical-align: top; overflow-wrap: anywhere; }
+@media print {
+  body.printing-authorities .masthead, body.printing-authorities main > :not(#review-view),
+  body.printing-authorities #review-view > :not(#out), body.printing-authorities #out > :not(#authorities-panel),
+  body.printing-authorities #authorities-panel button { display: none !important; }
+  body.printing-authorities main, body.printing-authorities #out, body.printing-authorities #authorities-panel { width:100%; margin:0; padding:0; border:0; }
+  body.printing-authorities .authority-table { font-size: 9pt; }
+}
+
 """
 
 SCRIPT = r"""
@@ -691,6 +721,7 @@ function confirmDiscard() {
 function showReview() {
   if (!exportData) return;
   updateReviewProgress();
+  ensureAuthoritiesUI();
   intake.hidden = true;
   review.hidden = false;
   title.textContent = 'Review a brief';
@@ -946,7 +977,11 @@ function reviewEdited(event, restoring = false) {
     : note ? 'Review: Note added' : 'Record review';
   if (!restoring) {
     setReviewDirty(true);
-    if (event.target.matches('[data-decision]')) updateReviewProgress(entry.closest('[data-finding]'));
+    if (event.target.matches('[data-decision]')) {
+      updateReviewProgress(entry.closest('[data-finding]'));
+      const panel=out.querySelector('#authorities-panel');
+      if (panel && !panel.hidden) panel.hidden=true;
+    }
   }
 }
 
@@ -961,6 +996,157 @@ function reviewedReport() {
     note: entry.querySelector('[data-review-note]').value.trim()
   }));
   return {...exportData, reviews, ...(comparison ? {comparison} : {})};
+}
+
+// The table is derived solely from the current report and its independent review notes.
+function authorityRows(report) {
+  const records = new Map();
+  const decisions = new Map(report.reviews.map(review => [review.target + '-' + review.index, review.decision]));
+  const labels = {verified:'Verified',citation_exists:'Citation only',needs_review:'Needs review',
+    proposition_unsupported:'Claim unsupported',quote_mismatch:'Quote mismatch',citation_mismatch:'Citation mismatch',
+    not_found:'Not in this corpus',unchecked:'Not checked'};
+  function add(key, citation, item, index, target) {
+    if (!records.has(key)) records.set(key, {citations:new Set(),locations:new Set(),statuses:new Map(),reviews:new Map(),sources:new Set(),count:0});
+    const row = records.get(key); row.count++; row.citations.add(citation);
+    const pages = target === 'finding' ? item.pdf_pages : report.pdf?.unchecked_pages?.[index];
+    if (pages?.length && pages.every(Number.isInteger)) {
+      const unique=[...new Set(pages)];
+      row.locations.add('PDF ' + (unique.length === 1 ? 'page '+unique[0] : 'pages '+unique.join(target === 'finding' ? '–' : ', ')));
+    }
+    else if (target === 'finding' && Number.isInteger(item.claim.citation.start)) row.locations.add('Text offset ' + item.claim.citation.start);
+    else row.locations.add('Location not recorded');
+    const status = labels[target === 'finding' ? item.status : 'unchecked'] || 'Needs review';
+    const decision = decisions.get(target + '-' + index);
+    const review = ({confirmed:'Confirmed',corrected:'Corrected in brief',unresolved:'Unresolved'})[decision] || 'No decision';
+    row.statuses.set(status,(row.statuses.get(status)||0)+1);
+    row.reviews.set(review,(row.reviews.get(review)||0)+1);
+    if (target === 'finding' && item.source?.pdf_url) {
+      try {
+        const url = new URL(item.source.pdf_url);
+        if (url.protocol === 'https:') row.sources.add(url.href);
+      } catch {}
+    }
+  }
+  report.findings.forEach((item,index) => {
+    const citation = item.claim.citation;
+    // Preserve different claimed case names even when a reporter number collides.
+    const key = JSON.stringify([item.citation_key || citation.raw, citation.case_name || '']);
+    add(key,citation.raw,item,index,'finding');
+  });
+  report.unchecked.forEach((citation,index) => add('unchecked:'+citation,citation,{},index,'unchecked'));
+  const counts = map => [...map].map(([name,count]) => name + ' (' + count + ')').join('; ');
+  return [...records.values()].map(row => [
+    [...row.citations].join('\n'),String(row.count),[...row.locations].join('; '),counts(row.statuses),counts(row.reviews),
+    [...row.sources].join('\n') || 'No direct source PDF link'
+  ]);
+}
+const authorityHeaders = ['Citation / reference','Detected entries','Locations','Automated findings','Reviewer decisions','Indexed source PDFs'];
+
+function ensureAuthoritiesUI() {
+  // Older saved review snapshots keep their original HTML. Upgrade just the
+  // new local export controls when reopened; never change the saved evidence.
+  if (out.querySelector('#authorities-panel')) return;
+  const menu = out.querySelector('.report-options > div');
+  if (!menu) return;
+  function button(id, text) {
+    const element = document.createElement('button'); element.type = 'button';
+    element.id = id; element.textContent = text; return element;
+  }
+  menu.append(button('open-authorities','Table of authorities'));
+  const panel = document.createElement('section');
+  panel.id='authorities-panel'; panel.hidden=true;
+  panel.setAttribute('aria-label','Table of authorities');
+  const header=document.createElement('div'); header.className='form-row';
+  const heading=document.createElement('h3'); heading.textContent='Table of authorities';
+  header.append(heading,button('close-authorities','Close table'));
+  const hint=document.createElement('p');hint.className='hint';
+  hint.textContent='All detected references in this review, including unchecked items. Not filing clearance or a legal-status determination.';
+  const table=document.createElement('div'); table.id='authorities-table';table.className='wide';
+  const actions=document.createElement('div');actions.className='report-actions';
+  actions.append(button('authorities-print','Print / Save PDF'),button('authorities-docx','Download DOCX'));
+  panel.append(header,hint,table,actions);
+  const comparison = out.querySelector('#comparison');
+  if (comparison) comparison.after(panel); else out.prepend(panel);
+}
+
+function openAuthorities() {
+  const panel = out.querySelector('#authorities-panel');
+  const report = reviewedReport();
+  let provenance=panel.querySelector('#authority-provenance');
+  if (!provenance) {
+    provenance=document.createElement('div');provenance.id='authority-provenance';
+    panel.querySelector('#authorities-table').before(provenance);
+  }
+  provenance.replaceChildren();
+  for (const line of [report.corpus_note, 'Document SHA-256: '+report.doc_sha256,
+                       'Corpus snapshot: '+(report.corpus_sha256||'Not recorded'), ...(report.coverage_warnings||[])]) {
+    if (!line) continue;
+    const p=document.createElement('p');p.className='hint';p.textContent=line;provenance.append(p);
+  }
+  const table = document.createElement('table');
+  table.className = 'authority-table';
+  const head = table.createTHead().insertRow();
+  for (const label of authorityHeaders) {
+    const th = document.createElement('th'); th.scope='col'; th.textContent=label; head.append(th);
+  }
+  const tbody=table.createTBody();
+  for (const row of authorityRows(report)) {
+    const tr=tbody.insertRow();
+    for (let index=0;index<row.length;index++) {
+      const td=tr.insertCell();
+      if (index === 5 && row[index].startsWith('https://')) {
+        for (const url of row[index].split('\n')) {
+          const a=document.createElement('a');a.href=url;a.target='_blank';a.rel='noopener noreferrer';a.textContent='Open indexed PDF';td.append(a,document.createElement('br'));
+        }
+      } else td.textContent=row[index];
+    }
+  }
+  if (!tbody.rows.length) {
+    const td=tbody.insertRow().insertCell();td.colSpan=authorityHeaders.length;td.textContent='No supported or unchecked references were detected.';
+  }
+  panel.querySelector('#authorities-table').replaceChildren(table);
+  panel.hidden=false;
+  panel.querySelector('h3').setAttribute('tabindex','-1');
+  panel.querySelector('h3').focus();
+}
+
+// A minimal uncompressed Office Open XML archive. No macros, external
+// relationships, network request or new library; all cells are escaped text.
+function authorityDocx(report) {
+  const encoder = new TextEncoder();
+  const xml = value => String(value).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\uFFFE\uFFFF]/g,'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+  const paragraph = value => '<w:p><w:r><w:t xml:space="preserve">'+xml(value)+'</w:t></w:r></w:p>';
+  const row = cells => '<w:tr>'+cells.map(cell=>'<w:tc>'+String(cell).split('\n').map(paragraph).join('')+'</w:tc>').join('')+'</w:tr>';
+  const body = paragraph('CiteNotch — Table of authorities')+paragraph('Detected entries only; automated findings and reviewer decisions are independent. Not filing clearance or a legal-status determination.')
+    +paragraph('Corpus snapshot: '+(report.corpus_sha256||'Not recorded'))+paragraph('Document SHA-256: '+report.doc_sha256)
+    +paragraph(report.corpus_note||'')+(report.coverage_warnings||[]).map(paragraph).join('')
+    +'<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblBorders><w:top w:val="single" w:sz="4"/><w:left w:val="single" w:sz="4"/><w:bottom w:val="single" w:sz="4"/><w:right w:val="single" w:sz="4"/><w:insideH w:val="single" w:sz="4"/><w:insideV w:val="single" w:sz="4"/></w:tblBorders></w:tblPr><w:tblGrid>'+[2600,1000,2100,2200,2200,3600].map(w=>'<w:gridCol w:w="'+w+'"/>').join('')+'</w:tblGrid>'+row(authorityHeaders)+authorityRows(report).map(row).join('')+'</w:tbl>';
+  const files = {
+    '[Content_Types].xml':'<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>',
+    '_rels/.rels':'<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>',
+    'word/document.xml':'<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'+body+'<w:sectPr><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/></w:sectPr></w:body></w:document>'
+  };
+  function crc32(bytes) {
+    let crc=0xffffffff;
+    for(const byte of bytes) {crc^=byte;for(let i=0;i<8;i++) crc=(crc>>>1)^(0xedb88320 & -(crc&1));}
+    return (crc^0xffffffff)>>>0;
+  }
+  let offset=0,centralSize=0;const locals=[],central=[];
+  for(const [name,value] of Object.entries(files)) {
+    const n=encoder.encode(name),data=encoder.encode(value),crc=crc32(data);
+    const h=new Uint8Array(30),d=new DataView(h.buffer);
+    d.setUint32(0,0x04034b50,true);d.setUint16(4,20,true);d.setUint16(12,33,true);d.setUint32(14,crc,true);
+    d.setUint32(18,data.length,true);d.setUint32(22,data.length,true);d.setUint16(26,n.length,true);
+    const c=new Uint8Array(46),v=new DataView(c.buffer);
+    v.setUint32(0,0x02014b50,true);v.setUint16(4,20,true);v.setUint16(6,20,true);
+    v.setUint16(14,33,true);v.setUint32(16,crc,true);v.setUint32(20,data.length,true);v.setUint32(24,data.length,true);
+    v.setUint16(28,n.length,true);v.setUint32(42,offset,true);
+    locals.push(h,n,data);central.push(c,n);offset+=h.length+n.length+data.length;centralSize+=c.length+n.length;
+  }
+  const end=new Uint8Array(22),e=new DataView(end.buffer);
+  e.setUint32(0,0x06054b50,true);e.setUint16(8,Object.keys(files).length,true);e.setUint16(10,Object.keys(files).length,true);
+  e.setUint32(12,centralSize,true);e.setUint32(16,offset,true);
+  return new Blob([...locals,...central,end],{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
 }
 
 function readableReport(report) {
@@ -1211,6 +1397,25 @@ out.addEventListener('click', event => {
     event.target.closest('.report-options').open = false;
     document.getElementById('remove-baseline').focus();
     return;
+  }
+  if (event.target.id === 'open-authorities' && exportData) {
+    event.target.closest('.report-options').open = false;
+    openAuthorities(); return;
+  }
+  if (event.target.id === 'close-authorities') {
+    out.querySelector('#authorities-panel').hidden=true;
+    out.querySelector('.report-options summary').focus(); return;
+  }
+  if (event.target.id === 'authorities-print' && exportData) {
+    openAuthorities();
+    document.body.classList.add('printing-authorities');
+    try { window.print(); } finally { document.body.classList.remove('printing-authorities'); }
+    return;
+  }
+  if (event.target.id === 'authorities-docx' && exportData) {
+    const url=URL.createObjectURL(authorityDocx(reviewedReport()));
+    const a=document.createElement('a');a.href=url;a.download='citenotch-authorities.docx';a.click();
+    setTimeout(()=>URL.revokeObjectURL(url),1000); return;
   }
   const handoff = event.target.id === 'export-handoff';
   const format = {'export': 'json', 'export-text': 'txt', 'export-handoff': 'txt'}[event.target.id];

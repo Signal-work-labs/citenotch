@@ -2,9 +2,14 @@
 
 import os
 import subprocess
+from zipfile import ZipFile
+from xml.etree import ElementTree
+
+from pypdf import PdfReader
 from pathlib import Path
 
 from claimcheck import Corpus
+from claimcheck.corpus import Case
 from test_pdf import make_pdf
 from test_web import PASSWORD, Site
 
@@ -12,7 +17,9 @@ from test_web import PASSWORD, Site
 def test_saved_pdf_review_in_browser(tmp_path):
     pdf = tmp_path / "fictional.pdf"
     pdf.write_bytes(make_pdf("Fictional outline.", "", "Alder v. Birch, 2025 INSC 9999."))
-    site = Site(tmp_path, Corpus([]))
+    site = Site(tmp_path, Corpus([Case("fictional", "Fictional Alder v. Cedar", ["2025 insc 1111"],
+                                      "Fictional court", 2025, "The fictional record contains evidence for this test.",
+                                      synthetic=True, decision_date="2025-01-01")]))
     try:
         subprocess.run(
             ["node", str(Path(__file__).with_suffix(".cjs")), site.url, str(pdf)],
@@ -20,6 +27,16 @@ def test_saved_pdf_review_in_browser(tmp_path):
             timeout=45,
             env={**os.environ, "CITENOTCH_SMOKE_PASSWORD": PASSWORD},
         )
+        docx = tmp_path / "authorities.docx"
+        with ZipFile(docx) as archive:
+            assert archive.testzip() is None
+            assert set(archive.namelist()) == {"[Content_Types].xml", "_rels/.rels", "word/document.xml"}
+            xml = archive.read("word/document.xml")
+            ElementTree.fromstring(xml)
+            assert b"Alder v. Birch" in xml and b"Unresolved" in xml
+            assert b"PDF page 3" in xml
+        printed = " ".join(page.extract_text() or "" for page in PdfReader(tmp_path / "authorities.pdf").pages)
+        assert "Table of authorities" in printed and "Alder v. Birch" in printed
     finally:
         site.server.shutdown()
         site.server.server_close()
