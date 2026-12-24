@@ -17,6 +17,7 @@ from .extract import find_citations
 from .models import Claim
 from .textutil import words, word_excerpt
 from .verify import Verifier
+from .treatment import ReviewedGraph, source_case
 
 QUICK = "/quick-check"
 READER = "/judgments"
@@ -50,8 +51,10 @@ def label_url(kind: str, value: str) -> str:
 
 
 class ResearchIndex:
-    def __init__(self, corpus: Corpus):
+    def __init__(self, corpus: Corpus, reviewed: ReviewedGraph | None = None, graph_state: str = "not configured"):
         self.corpus = corpus
+        self.reviewed = reviewed or ReviewedGraph()
+        self.graph_state = graph_state
         self.keys = {}
         self.ids = {}
         for ordinal, case in enumerate(corpus.cases):
@@ -145,6 +148,22 @@ class ResearchIndex:
                   '<p class="coverage-warning"><strong>Authority status: Unknown.</strong> Later citation mentions are not '
                   'validated findings of following, distinguishing or overruling. This bounded search is not a citator '
                   'and cannot establish whether the case remains good law.</p>')
+        reviewed = self.reviewed.for_case(target)
+        if reviewed:
+            entries = []
+            for edge in reviewed:
+                citing = source_case(self.corpus,edge.citing)
+                link = (f'<a href="{escape(edge.official_pdf_url,quote=True)}#page={edge.pdf_page}" target="_blank" rel="noopener noreferrer">Open reviewed original PDF page {edge.pdf_page}</a>'
+                        if edge.official_pdf_url else '<p>Fictional review example, not case law.</p>')
+                entries.append(f'<li><h3><a href="{self.url(citing)}">{escape(citing.name)}</a></h3>'
+                               f'<p><strong>Reviewer-supplied relationship:</strong> {escape(edge.treatment)}</p>'
+                               f'<p class="hint">Review record {escape(edge.reviewer_ref)} · {escape(edge.reviewed_at)}</p>'
+                               f'<blockquote>{escape(edge.excerpt)}</blockquote>{link}</li>')
+            header += ('<h3>Reviewed relationships</h3><p>Labels apply only to these reviewed citing passages from the pinned evidence artifact. '
+                       'They are not an overall good-law determination or a complete coverage guarantee.</p>'
+                       f'<ul class="saved-list history-results">{"".join(entries)}</ul>')
+        else:
+            header += f'<p class="hint">No reviewer-approved relationships available for this citation (artifact {escape(self.graph_state)}).</p>'
         if not keys:
             return 200, header + '<p>No unique directly indexed neutral citation is available for this research search.</p>'
         candidates = {}
