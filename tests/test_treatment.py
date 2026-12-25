@@ -86,3 +86,53 @@ def test_original_pdf_wrong_page_is_rejected(tmp_path,reviewed):
     manifest["edges"][0]["pdf_page"]=2
     graph=load(tmp_path,corpus,manifest)
     with pytest.raises(ValueError):verify_original_pages(graph,tmp_path)
+
+
+
+def test_duplicate_fields_and_boolean_version_fail_closed(tmp_path, reviewed):
+    corpus, manifest = reviewed
+    raw = json.dumps(manifest).replace('"version": 1', '"version": 2, "version": 1').encode()
+    path = tmp_path / "ambiguous.json"
+    path.write_bytes(raw)
+    with pytest.raises(ValueError, match="Duplicate"):
+        ReviewedGraph.load(corpus, path, sha(raw))
+    manifest["version"] = True
+    with pytest.raises(ValueError):
+        load(tmp_path, corpus, manifest)
+
+
+def test_original_pdf_bytes_cannot_be_substituted(tmp_path, reviewed):
+    corpus, manifest = reviewed
+    graph = load(tmp_path, corpus, manifest)
+    path = tmp_path / (manifest["edges"][0]["official_pdf_sha256"] + ".pdf")
+    path.write_bytes(make_pdf(EXCERPT + " An altered fictional source."))
+    with pytest.raises(ValueError, match="differs"):
+        verify_original_pages(graph, tmp_path)
+
+
+@pytest.mark.parametrize("configured", [False, True])
+def test_unavailable_graph_never_labels_or_blocks_brief_checks(tmp_path, reviewed, monkeypatch, configured):
+    corpus, manifest = reviewed
+    if configured:
+        raw = json.dumps(manifest).encode()
+        path = tmp_path / "review.json"
+        path.write_bytes(raw)
+        monkeypatch.setenv("CLAIMCHECK_TREATMENT_PATH", str(path))
+        monkeypatch.setenv("CLAIMCHECK_TREATMENT_SHA256", "0" * 64)
+    else:
+        monkeypatch.delenv("CLAIMCHECK_TREATMENT_PATH", raising=False)
+        monkeypatch.delenv("CLAIMCHECK_TREATMENT_SHA256", raising=False)
+    site = Site(tmp_path, corpus)
+    try:
+        cookie = site.sign_in("junior@firm.in")
+        _, body, _ = site.call("/judgments?kind=citation&q=2025+INSC+1111", cookie=cookie)
+        target = re.search(r'href="(/judgments/[0-9a-f]{32})"', body)[1]
+        code, body, _ = site.call(target + "/citations", cookie=cookie)
+        assert code == 200 and "Authority status: Unknown." in body
+        assert "Reviewer-supplied relationship:" not in body
+        assert ("artifact unavailable" if configured else "artifact not configured") in body
+        code, _, _ = site.call("/quick-check", {"citation": "2025 INSC 1111"}, cookie=cookie)
+        assert code == 200
+    finally:
+        site.server.shutdown()
+        site.server.server_close()

@@ -24,6 +24,15 @@ def sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def unique_object(pairs):
+    value = {}
+    for key, item in pairs:
+        if key in value:
+            raise ValueError("Duplicate treatment artifact field.")
+        value[key] = item
+    return value
+
+
 def normalized(text: str) -> str:
     return " ".join(text.split())
 
@@ -85,8 +94,9 @@ class ReviewedGraph:
             raw=stream.read(MAX_BYTES+1)
         if len(raw)>MAX_BYTES or sha(raw)!=digest:
             raise ValueError("Treatment artifact differs from the pinned bytes.")
-        value=json.loads(raw)
-        if not isinstance(value,dict) or set(value)!={"version","scope","corpus_sha256","edges"} or value["version"]!=1:
+        value=json.loads(raw, object_pairs_hook=unique_object)
+        if (not isinstance(value,dict) or set(value)!={"version","scope","corpus_sha256","edges"}
+                or type(value["version"]) is not int or value["version"]!=1):
             raise ValueError("Invalid treatment artifact schema.")
         scope=value["scope"]
         if scope not in ("court","fictional") or value["corpus_sha256"]!=corpus.snapshot_sha256:
