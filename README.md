@@ -39,6 +39,8 @@ number can confirm a citation but never mark one as wrong.
 
 For the first reviewed corrections from the PDF benchmark, see the [SCC/SCR backfill](docs/scc-scr-backfill.md).
 Use the [citation coverage audit](docs/coverage-audit.md) to compare local corpus snapshots and rank remaining gaps.
+For already-extracted historical archive artifacts, use the [review manifest audit](docs/archive-review-manifest-audit.md)
+to prioritize source verification without adding text to the index.
 
 Source: [Indian Supreme Court Judgments](https://registry.opendata.aws/indian-supreme-court-judgments/), Dattam Labs, from
 eCourts, CC-BY-4.0; changes: text extracted, headnotes and page headers removed. Judgments whose headnotes cannot be
