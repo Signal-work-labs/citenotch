@@ -16,7 +16,7 @@ COPY pyproject.toml uv.lock README.md ./
 COPY src ./src
 RUN uv sync --locked --extra web --no-editable --no-cache && uv pip check --python /opt/venv/bin/python
 
-FROM base
+FROM base AS runtime
 # Runtime is immutable: it has no package-install step. Remove the complete
 # unused pip distribution and bundled ensurepip wheel (not just SBOM metadata).
 RUN /usr/local/bin/python -m pip uninstall --yes pip \
@@ -33,3 +33,9 @@ COPY examples ./examples
 COPY scripts ./scripts
 ENTRYPOINT ["python", "-m", "claimcheck"]
 CMD ["bench"]
+
+# Optional, separately scanned OCR candidate. Default image stays unchanged.
+FROM runtime AS ocr-candidate
+RUN apk add --no-cache poppler-utils=25.12.0-r1 tesseract-ocr=5.5.5-r0 tesseract-ocr-data-eng=5.5.5-r0
+ENV CLAIMCHECK_ENABLE_OCR=1
+FROM runtime AS default

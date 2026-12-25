@@ -18,6 +18,8 @@ import os
 import re
 import sqlite3
 import subprocess
+import signal
+import tempfile
 import sys
 import threading
 import zipfile
@@ -38,6 +40,7 @@ from .audit import AuditLog
 from .corpus import OFFICIAL_SEARCH, Case, Corpus
 from .models import SEVERITY, Finding, Report, Status
 from .pdf import MAX_PAGES, PDFBrief, PDFInputError, read_pdf
+from .ocr import available as ocr_available, RAM_DIR
 from .saved_reviews import MAX_SAVE, SavedReviews, SaveError
 from .verify import Verifier
 from .web_assets import APP_ICON, FONT_FILES, SCRIPT, STYLE
@@ -111,13 +114,16 @@ def _field(label: str, name: str, kind: str = "password", complete: str = "new-p
             f'value="{escape(value)}"{" required" if required else ""}>')
 
 
-def home_page(user: User, cases: int, synthetic: int = 0, *, saved: str = "", sample: bool = False) -> str:
+def home_page(user: User, cases: int, synthetic: int = 0, *, saved: str = "", sample: bool = False, enable_ocr: bool = False) -> str:
     example = "Separate trial of a legislator without legal reason is unfair to the accused. Mamman Khan v. State of Haryana, 2025 INSC 1113."
     if synthetic == cases:
         example = "An owner owes independent contractors a duty to inspect loading platforms for latent defects. Hartwell v. Orrin Logistics, 412 Synth. Rep. 118 (Synth. Cir. 2004)."
     sample_text = escape(example) if sample else ""
     coverage = f" ({synthetic:,} fictional)" if synthetic else ""
     case_label = "case" if cases == 1 else "cases"
+    ocr_control = ('<label class="ocr-choice"><input type="checkbox" id="use-ocr"> Try local English OCR on '
+                   'up to four pages with no extractable text</label><p class="hint">OCR can misread or omit citations; '
+                   'all OCR pages need manual review. The original file is processed in memory.</p>') if enable_ocr else ""
     return page("Check a brief", f"""
 <div class="workspace-context" id="review-baseline">
   <div id="baseline-control" class="form-row" hidden>
@@ -146,7 +152,7 @@ def home_page(user: User, cases: int, synthetic: int = 0, *, saved: str = "", sa
         <div><span class="hint">Selected file</span><strong id="file-name"></strong></div>
         <button id="remove-file" type="button" aria-describedby="file-name">Remove file</button>
       </div>
-      <p id="file-help" class="hint">TXT, DOCX or text-based PDF. Up to {MAX_UPLOAD // 1_000_000} MB and {MAX_TEXT:,} characters; PDFs up to {MAX_PAGES} pages.</p>
+      <p id="file-help" class="hint">TXT, DOCX or text-based PDF. Up to {MAX_UPLOAD // 1_000_000} MB and {MAX_TEXT:,} characters; PDFs up to {MAX_PAGES} pages.</p>{ocr_control}
     </div>
     <div id="paste-panel" hidden>
       <div class="form-row"><label for="text">Brief text</label><span id="count" class="hint" aria-hidden="true"></span></div>
@@ -335,24 +341,44 @@ def _read_pdf(data: bytes) -> PDFBrief:
         raise BadInput(str(error)) from None
 
 
-def _parse_upload(data: bytes) -> tuple[str, PDFBrief | None]:
+def _parse_upload(data: bytes, *, ocr: bool = False) -> tuple[str, PDFBrief | None]:
     """Extract structured uploads in a separate process, never in a request thread."""
     if not data.startswith((b"%PDF-", b"PK\x03\x04")):
         return read_document(data), None
     try:
-        done = subprocess.run(
-            [sys.executable, "-s", "-m", "claimcheck.upload_worker"], input=data,
-            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=12, check=True,
-            env={"PYTHONPATH": str(Path(__file__).resolve().parent.parent), "PYTHONUTF8": "1"},
-        )
-        payload = json.loads(done.stdout)
+        cmd = [sys.executable, "-s", "-m", "claimcheck.upload_worker"]
+        env = {"PYTHONPATH": str(Path(__file__).resolve().parent.parent), "PYTHONUTF8": "1"}
+        if ocr:
+            if not ocr_available() or not data.startswith(b"%PDF-"):
+                raise BadInput("Local OCR is available only for PDFs on an enabled installation.")
+            # The parent cleans the RAM-only directory even after a worker timeout.
+            with tempfile.TemporaryDirectory(dir=RAM_DIR, prefix="citenotch-ocr-") as temp:
+                process = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                           stderr=subprocess.DEVNULL, start_new_session=True,
+                                           env={**env, "CITENOTCH_OCR_RAM": temp})
+                try:
+                    stdout, _ = process.communicate(data, timeout=55)
+                except subprocess.TimeoutExpired:
+                    try:
+                        os.killpg(process.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                    process.communicate()
+                    raise
+                if process.returncode:
+                    raise subprocess.CalledProcessError(process.returncode, cmd)
+                payload = json.loads(stdout)
+        else:
+            done = subprocess.run(cmd, input=data, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                  timeout=12, check=True, env=env)
+            payload = json.loads(done.stdout)
     except (subprocess.SubprocessError, OSError, ValueError):
         raise BadInput("Document processing exceeded its limits or could not finish. Try a smaller TXT copy.") from None
     if "error" in payload:
         raise BadInput(payload["error"])
     if payload["pdf"] is not None:
         pdf = PDFBrief(payload["text"], tuple(payload["pdf"]["page_offsets"]),
-                       tuple(payload["pdf"]["unreadable_pages"]), payload["pdf"]["skipped_running_headers"])
+                       tuple(payload["pdf"]["unreadable_pages"]), payload["pdf"]["skipped_running_headers"], tuple(payload["pdf"].get("ocr_pages", ())))
         return pdf.text, pdf
     return payload["text"], None
 
@@ -531,6 +557,8 @@ def render_html(report: Report, *, interactive: bool = False, pdf: PDFBrief | No
     focus_attention = interactive and 0 < attention < total
     if not checked:
         summary = "No supported citations were checked. Review the document manually."
+    elif pdf and pdf.ocr_pages:
+        summary = "OCR transcription requires manual comparison with the original pages."
     elif report.coverage_warnings:
         summary = "Only the pages with extractable text were checked."
     elif not attention:
@@ -585,6 +613,10 @@ def render_html(report: Report, *, interactive: bool = False, pdf: PDFBrief | No
                 '<p class="coverage-warning">No text extracted: ' + locations +
                 '. Check those pages manually or upload an OCR copy.</p>'
             )
+        if pdf.ocr_pages:
+            locations = ", ".join(f'<span data-pdf-page="{page}">PDF page {page}</span>' for page in pdf.ocr_pages)
+            out.append('<p class="coverage-warning">OCR-transcribed, manually check against the original: ' + locations +
+                       '. Recognition can omit or misread citations and quoted words.</p>')
         if pdf.skipped_running_headers:
             out.append(f'<p class="hint">Skipped {pdf.skipped_running_headers} repeated reporter page headers.</p>')
         out.append('</section>')
@@ -630,6 +662,8 @@ def render_html(report: Report, *, interactive: bool = False, pdf: PDFBrief | No
             first, last = pdf.page(citation.start), pdf.page(citation.end - 1)
             label_text = f"PDF page {first}" if first == last else f"PDF pages {first}–{last}"
             location = f'<span class="pdf-location" data-pdf-page="{first}">{label_text}</span>'
+            if any(page in pdf.ocr_pages for page in range(first, last + 1)):
+                location += '<span class="hint">OCR text · check original page</span>'
         reason = finding.reason.partition(": ")[0] if finding.quote_changes else finding.reason
         if tone == "ok" and first_verified is None:
             first_verified = len(out)
@@ -710,6 +744,7 @@ def make_server(
     synthetic = sum(case.synthetic for case in corpus.cases)
     saved_reviews = SavedReviews(accounts.path)
     research = ResearchIndex(corpus)
+    enable_ocr = os.environ.get("CLAIMCHECK_ENABLE_OCR") == "1" and ocr_available()
     busy = threading.Lock()  # one check at a time: bounds memory
 
     def record(event: str, **data) -> None:
@@ -811,7 +846,7 @@ def make_server(
             if user is None:
                 return self.go("/login")
             if url.path == "/":
-                return self.html(home_page(user, len(corpus), synthetic, sample=url.query == "sample=1"))
+                return self.html(home_page(user, len(corpus), synthetic, sample=url.query == "sample=1", enable_ocr=enable_ocr))
             if url.path == QUICK:
                 return self.html(page("Quick citation", quick_form(), user))
             if url.path == READER or re.fullmatch(r"/judgments/[0-9a-f]{32}(/citations)?", url.path):
@@ -865,7 +900,7 @@ def make_server(
                     payload = {**json.loads(row["snapshot"]), **json.loads(row["annotations"]),
                                "id": review_id, "title": row["title"], "version": row["version"]}
                     return self.reply(200, json.dumps(payload), "application/json")
-                return self.html(home_page(user, len(corpus), synthetic, saved=review_id))
+                return self.html(home_page(user, len(corpus), synthetic, saved=review_id, enable_ocr=enable_ocr))
             if url.path == "/account":
                 return self.html(account_page(user))
             if url.path == "/admin" and user.admin:
@@ -1100,7 +1135,10 @@ def make_server(
             if not busy.acquire(blocking=False):
                 return self.reply(503, "Another brief is being checked. Please try again shortly.")
             try:
-                text, pdf = _parse_upload(raw)
+                requested_ocr = self.headers.get("X-CiteNotch-OCR", "") == "1"
+                if requested_ocr and not enable_ocr:
+                    raise BadInput("This installation has not enabled local OCR.")
+                text, pdf = _parse_upload(raw, ocr=requested_ocr)
                 warnings = pdf.warnings() if pdf else []
                 record("check_requested", user=user.id)
                 report = Verifier(corpus).check_text(text, coverage_warnings=warnings)
@@ -1123,6 +1161,8 @@ def make_server(
                     data["unchecked_reasons"] = _unchecked_breakdown(report.unchecked)
                 if pdf:
                     data["pdf"] = {"pages": len(pdf.page_offsets), "unreadable_pages": pdf.unreadable_pages}
+                    if pdf.ocr_pages:
+                        data["pdf"]["ocr_pages"] = list(pdf.ocr_pages)
                     if pdf.skipped_running_headers:
                         data["pdf"]["skipped_running_headers"] = pdf.skipped_running_headers
                     unchecked_pages = {index: pages for index, reference in enumerate(report.unchecked)
