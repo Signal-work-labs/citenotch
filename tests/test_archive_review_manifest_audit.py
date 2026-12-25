@@ -285,3 +285,35 @@ def test_individual_report_cannot_claim_verified_source(tmp_path):
     write(report, value)
     with pytest.raises(audit.InvalidReceipt, match="per-record source verification"):
         audit.audit(tmp_path, pin, 1953)
+
+
+def test_complete_75_partition_snapshot_reconciles_exact_total(tmp_path):
+    # Exercise the production acquisition-complete branch using tiny synthetic
+    # manifests for all 75 year partitions, with no TAR/PDF files created.
+    build_fixture(tmp_path)
+    join_path = tmp_path / "archive-register-join-v1.json"
+    joined = read(join_path)
+    for year in range(1954, 2027):
+        ident = f"{year}_1_400_401"
+        inventory(tmp_path, year, "english", [(ident, PDF)])
+        md = inventory(tmp_path, year, "metadata", [(ident, MD)])
+        joined["archive_metadata_tar_receipts"].append(
+            {"partition": year, "sha256": md["tar_sha256"], "members": 1})
+        write(tmp_path / "inventory" / f"{year}-paired.json", {
+            "partition": year, "pdf_count": 1, "metadata_count": 1, "paired_ids": [ident],
+            "pdf_only": [], "metadata_only": [], "status": "source_inventory_only"})
+    pin = write(join_path, joined)
+    progress = tmp_path / "progress.json"
+    data = {"version": 1, "status": "complete", "expected_files": 150, "verified_files": 150,
+            "expected_bytes": 150 * 1024, "verified_bytes": 150 * 1024, "partitions": 75, "failed": {},
+            "completed": [f"{y}/{kind}" for y in range(1952, 2027) for kind in ("english", "metadata")]}
+    write(progress, data)
+    result = audit.audit(tmp_path, pin, 1953, limit=1)
+    assert result["acquisition_complete"] is True
+    assert result["acquired_pair_partitions"] == list(range(1952, 2027))
+    assert result["records"][0]["status"] == "raw_review_candidate"
+    assert result["source_verified_count"] == 0
+    data["expected_bytes"] += 1
+    write(progress, data)
+    with pytest.raises(audit.InvalidReceipt, match="byte count differs"):
+        audit.audit(tmp_path, pin, 1953)
