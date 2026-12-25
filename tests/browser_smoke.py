@@ -12,6 +12,7 @@ from claimcheck import Corpus
 from claimcheck.corpus import Case
 from test_pdf import make_pdf
 from test_web import PASSWORD, Site
+from test_word_addin import word_site
 
 
 def test_saved_pdf_review_in_browser(tmp_path):
@@ -40,3 +41,11 @@ def test_saved_pdf_review_in_browser(tmp_path):
     finally:
         site.server.shutdown()
         site.server.server_close()
+
+
+def test_word_pane_with_mock_office(word_site):
+    site, _ = word_site
+    subprocess.run(
+        ["node", str(Path(__file__).with_name("word_browser_smoke.cjs")), site.url],
+        check=True, timeout=45, env={**os.environ, "CITENOTCH_SMOKE_PASSWORD": PASSWORD},
+    )

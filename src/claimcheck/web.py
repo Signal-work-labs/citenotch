@@ -32,6 +32,7 @@ from xml.etree import ElementTree
 
 from .historical_web import ROUTE as HISTORY_ROUTE, TITLE as HISTORY_TITLE, historical_body, judis_body
 from .research_web import QUICK, READER, ResearchIndex, ResearchInput, search_body, quick_form, quick_result, label_url
+from .word_addin import PairCodes, secure_origin, manifest as word_manifest, setup_body as word_setup, pane as word_pane
 from . import judis_preview
 from .mail import Mailer
 from .oauth import OAuth, OAuthError
@@ -275,7 +276,8 @@ def set_password_page(token: str, email: str, error: str = "") -> str:
 {_field("New password", "password")}{_field("Repeat it", "repeat")}<div><button>Save</button></div></form>""")
 
 
-def account_page(user: User, error: str = "") -> str:
+def account_page(user: User, error: str = "", *, word_enabled: bool = False) -> str:
+    word_link = '<h2>Word integration</h2><p><a href="/word/setup">Set up the CiteNotch Word add-in</a></p>' if word_enabled else ""
     return page("Your account", f"""{_alert(error)}<p>Signed in as {escape(user.email)}. Changing the password signs you out on every device.</p>
 <form method="post" action="/account">{_field("Current password (empty if you sign in with Google or Microsoft and have none)", "old", complete="current-password", required=False)}
 {_field("New password", "password")}{_field("Repeat it", "repeat")}<div><button>Change password</button></div></form>
@@ -284,7 +286,7 @@ def account_page(user: User, error: str = "") -> str:
 <details><summary>Delete all saved reviews</summary>
 <form method="post" action="/saved-reviews/delete-all">
 <label><input type="checkbox" name="confirm" value="yes" required> Permanently delete all of my saved reviews</label>
-<div><button type="submit">Delete all reviews</button></div></form></details>""", user)
+<div><button type="submit">Delete all reviews</button></div></form></details>{word_link}""", user)
 
 
 def admin_page(user: User, accounts: Accounts, error: str = "", link: str = "", link_for: str = "") -> str:
@@ -745,6 +747,8 @@ def make_server(
     saved_reviews = SavedReviews(accounts.path)
     research = ResearchIndex(corpus)
     enable_ocr = os.environ.get("CLAIMCHECK_ENABLE_OCR") == "1" and ocr_available()
+    word_origin = secure_origin(public_url) if os.environ.get("CLAIMCHECK_ENABLE_WORD") == "1" else ""
+    word_codes = PairCodes()
     busy = threading.Lock()  # one check at a time: bounds memory
 
     def record(event: str, **data) -> None:
@@ -817,6 +821,9 @@ def make_server(
         # -- pages ------------------------------------------------------------------------------
         def do_GET(self) -> None:
             url = urlsplit(self.path)
+            if url.path == "/word/pane" and word_origin:
+                body, policy = word_pane()
+                return self.reply(200, body, "text/html", Content_Security_Policy=policy, Referrer_Policy="no-referrer")
             if url.path == "/favicon.svg":
                 return self.reply(200, APP_ICON, "image/svg+xml")
             if url.path in FONT_FILES:
@@ -901,8 +908,13 @@ def make_server(
                                "id": review_id, "title": row["title"], "version": row["version"]}
                     return self.reply(200, json.dumps(payload), "application/json")
                 return self.html(home_page(user, len(corpus), synthetic, saved=review_id, enable_ocr=enable_ocr))
+            if url.path == "/word/setup" and word_origin:
+                return self.html(page("Word integration", word_setup(), user, active="/account"))
+            if url.path == "/word/manifest.xml" and word_origin:
+                return self.reply(200, word_manifest(word_origin), "application/xml",
+                                  Content_Disposition='attachment; filename="citenotch-word.xml"')
             if url.path == "/account":
-                return self.html(account_page(user))
+                return self.html(account_page(user, word_enabled=bool(word_origin)))
             if url.path == "/admin" and user.admin:
                 return self.html(admin_page(user, accounts))
             self.reply(404, "Not found.")
@@ -911,9 +923,18 @@ def make_server(
             if not self.same_site():
                 return self.reply(403, "Cross-site requests are not allowed.")
             path = urlsplit(self.path).path
+            if path == "/word/check":
+                return self.word_check() if word_origin else self.reply(404, "Not found.")
             user = accounts.session_user(self.token)
             if path not in ("/login", "/set-password", "/signup") and user is None:
                 return self.reply(401, "Please sign in again.")
+            if path == "/word/pair" and word_origin:
+                try:
+                    accounts.limit(("word_pair", user.id))
+                    code = word_codes.issue(user.id, self.token)
+                except (Throttled, ValueError):
+                    return self.html(page("Word integration", _alert("Too many active requests. Try again later.") + word_setup(), user), 429)
+                return self.html(page("Word integration", word_setup(code), user, active="/account"))
             if path == "/check":
                 return self.check(user)
             if path == QUICK:
@@ -945,6 +966,52 @@ def make_server(
             except ValueError:
                 return self.reply(400, "The form could not be read.")
             action(user, form)
+
+        def word_check(self) -> None:
+            # This endpoint accepts only one-use scoped bearer codes, not the
+            # user's session cookie, and never grants access to saved reviews.
+            if self.headers.get("Origin") != word_origin:
+                return self.reply(403, "The Word pane must use the configured HTTPS origin.")
+            try:
+                accounts.limit(("word_guess", self.ip))
+            except Throttled:
+                self.close_connection = True
+                return self.reply(429, "Too many attempts. Try again shortly.")
+            authorization = self.headers.get("Authorization", "")
+            if not authorization.startswith("Bearer ") or len(authorization) != 50:
+                return self.reply(401, "Generate a one-use Word code.")
+            if not busy.acquire(blocking=False):
+                return self.reply(503, "Another check is running. Try again shortly.")
+            try:
+                identity = word_codes.consume(authorization[7:])
+                if not identity:
+                    return self.reply(401, "The code is invalid, expired or already used.")
+                user = accounts._session_user_digest(identity[1])
+                if user is None or user.id != identity[0]:
+                    return self.reply(401, "Sign in again to generate a new Word code.")
+                try:
+                    accounts.limit(("checks", user.id))
+                except Throttled:
+                    return self.reply(429, "Too many checks. Try again shortly.")
+                raw = self.body(MAX_UPLOAD, "Text is too large.")
+                if raw is None:
+                    return
+                try:
+                    text = raw.decode("utf-8")
+                    if not text.strip() or len(text) > MAX_TEXT:
+                        raise ValueError
+                except (UnicodeError, ValueError):
+                    return self.reply(400, "Send nonempty UTF-8 text within the limits.")
+                report = Verifier(corpus).check_text(text)
+                record("word_check_completed", user=user.id, claims=len(report.findings), unchecked=len(report.unchecked), worst=report.worst.value)
+                return self.reply(200, json.dumps(report.to_dict()), "application/json")
+            except Exception as error:
+                print(f"Word check failed: {type(error).__name__}", file=sys.stderr)
+                return self.reply(500, "The check failed. Nothing was verified.")
+            finally:
+                for case in corpus.cases:
+                    case.clear_caches()
+                busy.release()
 
         def quick_check(self, user: User) -> None:
             try:
@@ -1092,7 +1159,7 @@ def make_server(
                     raise AccountError("The two passwords are not the same.")
                 accounts.change_password(user, form.get("old", ""), form.get("password", ""), self.ip)
             except AccountError as e:
-                return self.html(account_page(user, str(e)), 400)
+                return self.html(account_page(user, str(e), word_enabled=bool(word_origin)), 400)
             record("password_changed", user=user.id)
             self.go("/login?saved", "")
 

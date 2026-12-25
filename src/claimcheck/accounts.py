@@ -27,7 +27,7 @@ ABSOLUTE = 7 * 86400
 LINK_LIFE = 72 * 3600
 MIN_PASSWORD, MAX_PASSWORD = 12, 200
 WINDOW = 15 * 60
-LIMITS = {"pair": 8, "email": 50, "ip": 30, "mail_ip": 5, "mail_to": 2, "checks": 20}
+LIMITS = {"pair": 8, "email": 50, "ip": 30, "mail_ip": 5, "mail_to": 2, "checks": 20, "word_pair": 10, "word_guess": 30}
 # Per 15 minutes: failed sign-ins (the email limit is high so strangers cannot easily lock a user out), emails sent, briefs checked.
 _N, _R, _P = 2**15, 8, 1
 _EMAIL = re.compile(r"[^@\s<>\"']{1,64}@[a-z0-9-]+(\.[a-z0-9-]+)+")
@@ -217,15 +217,17 @@ class Accounts:
             return User(user[0], user[1], bool(user[2]), True), _new_session(db, user[0])
 
     def session_user(self, token: str) -> User | None:
-        if not token:
-            return None
+        return self._session_user_digest(_sha(token)) if token else None
+
+    def _session_user_digest(self, digest: str) -> User | None:
+        """Internal session revalidation for a one-use scoped Word credential."""
         now = time.time()
         with self._db() as db:
             row = db.execute(
                 "SELECT u.id, u.email, u.admin, u.active, s.seen FROM sessions s JOIN users u ON u.id = s.user_id "
-                "WHERE s.token = ? AND u.active AND s.seen > ? AND s.created > ?", (_sha(token), now - IDLE, now - ABSOLUTE)).fetchone()
+                "WHERE s.token = ? AND u.active AND s.seen > ? AND s.created > ?", (digest, now - IDLE, now - ABSOLUTE)).fetchone()
             if row and now - row[4] > 60:
-                db.execute("UPDATE sessions SET seen = ? WHERE token = ?", (now, _sha(token)))
+                db.execute("UPDATE sessions SET seen = ? WHERE token = ?", (now, digest))
         return User(row[0], row[1], bool(row[2]), True) if row else None
 
     def sign_out(self, token: str) -> None:
