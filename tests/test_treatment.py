@@ -110,15 +110,16 @@ def test_original_pdf_bytes_cannot_be_substituted(tmp_path, reviewed):
         verify_original_pages(graph, tmp_path)
 
 
-@pytest.mark.parametrize("configured", [False, True])
+@pytest.mark.parametrize("configured", [None, "bad-pin", "deeply-nested"])
 def test_unavailable_graph_never_labels_or_blocks_brief_checks(tmp_path, reviewed, monkeypatch, configured):
     corpus, manifest = reviewed
     if configured:
-        raw = json.dumps(manifest).encode()
+        raw = (b"[" * 4000 + b"0" + b"]" * 4000 if configured == "deeply-nested"
+               else json.dumps(manifest).encode())
         path = tmp_path / "review.json"
         path.write_bytes(raw)
         monkeypatch.setenv("CLAIMCHECK_TREATMENT_PATH", str(path))
-        monkeypatch.setenv("CLAIMCHECK_TREATMENT_SHA256", "0" * 64)
+        monkeypatch.setenv("CLAIMCHECK_TREATMENT_SHA256", sha(raw) if configured == "deeply-nested" else "0" * 64)
     else:
         monkeypatch.delenv("CLAIMCHECK_TREATMENT_PATH", raising=False)
         monkeypatch.delenv("CLAIMCHECK_TREATMENT_SHA256", raising=False)

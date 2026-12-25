@@ -94,7 +94,10 @@ class ReviewedGraph:
             raw=stream.read(MAX_BYTES+1)
         if len(raw)>MAX_BYTES or sha(raw)!=digest:
             raise ValueError("Treatment artifact differs from the pinned bytes.")
-        value=json.loads(raw, object_pairs_hook=unique_object)
+        try:
+            value=json.loads(raw, object_pairs_hook=unique_object)
+        except RecursionError as exc:
+            raise ValueError("Treatment artifact nesting exceeds validation limits.") from exc
         if (not isinstance(value,dict) or set(value)!={"version","scope","corpus_sha256","edges"}
                 or type(value["version"]) is not int or value["version"]!=1):
             raise ValueError("Invalid treatment artifact schema.")
