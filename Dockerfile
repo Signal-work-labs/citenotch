@@ -1,7 +1,7 @@
 FROM ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f AS uv
 # Same CPython patch version as the audited Debian candidate. Alpine's official
 # ARM64 SQLite build enables FTS5 and supplies newer vendor-patched sqlite-libs.
-FROM python:3.13.18-alpine3.25@sha256:2dafa4c95926379dcc636436837cce19e084c7c42cf65f141e011529febca06e AS base
+FROM python:3.15.3-alpine3.25@sha256:13776e2caf0d34b5e76aedb7cec8682d4912b694e2cfda15ec7391124c1d211b AS base
 # Retain the digest-pinned base but require the published Alpine 3.25 security
 # fixes (CVE-2026-124747 and CVE-2026-119586) from its signed package repository.
 RUN apk add --no-cache \
