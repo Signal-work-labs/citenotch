@@ -32,6 +32,7 @@ from xml.etree import ElementTree
 
 from .historical_web import ROUTE as HISTORY_ROUTE, TITLE as HISTORY_TITLE, historical_body, judis_body
 from .research_web import QUICK, READER, ResearchIndex, ResearchInput, search_body, quick_form, quick_result, label_url
+from .treatment import ReviewedGraph
 from . import judis_preview
 from .mail import Mailer
 from .oauth import OAuth, OAuthError
@@ -743,7 +744,16 @@ def make_server(
     providers = tuple((p.name, p.label) for p in oauth.providers.values()) if oauth else ()
     synthetic = sum(case.synthetic for case in corpus.cases)
     saved_reviews = SavedReviews(accounts.path)
-    research = ResearchIndex(corpus)
+    graph, graph_state = None, "not configured"
+    graph_path, graph_digest = os.environ.get("CLAIMCHECK_TREATMENT_PATH"), os.environ.get("CLAIMCHECK_TREATMENT_SHA256")
+    if graph_path or graph_digest:
+        try:
+            graph = ReviewedGraph.load(corpus, Path(graph_path or ""), graph_digest or "")
+            graph_state = "loaded"
+        except (OSError, ValueError, TypeError, KeyError, sqlite3.Error) as exc:
+            print(f"Reviewed treatment artifact unavailable: {type(exc).__name__}", file=sys.stderr)
+            graph_state = "unavailable"
+    research = ResearchIndex(corpus, graph, graph_state)
     enable_ocr = os.environ.get("CLAIMCHECK_ENABLE_OCR") == "1" and ocr_available()
     busy = threading.Lock()  # one check at a time: bounds memory
 
