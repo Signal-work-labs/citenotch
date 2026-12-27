@@ -766,7 +766,8 @@ def make_server(
             }.items():
                 self.send_header(k, v)
             self.end_headers()
-            self.wfile.write(raw)
+            if self.command != "HEAD":
+                self.wfile.write(raw)
 
         def html(self, body: str, code: int = 200) -> None:
             self.reply(code, body, "text/html")
@@ -815,8 +816,21 @@ def make_server(
             return None
 
         # -- pages ------------------------------------------------------------------------------
+        def robots(self) -> None:
+            # This deployment is a private workspace. Crawlers get only this
+            # constant policy, not a sign-in page, sitemap, or corpus content.
+            self.reply(200, "User-agent: *\nDisallow: /\n")
+
+        def do_HEAD(self) -> None:
+            if urlsplit(self.path).path == "/robots.txt":
+                return self.robots()
+            # Preserve the previous unsupported-method behavior for every other route.
+            self.send_error(501, "Unsupported method ('HEAD')")
+
         def do_GET(self) -> None:
             url = urlsplit(self.path)
+            if url.path == "/robots.txt":
+                return self.robots()
             if url.path == "/favicon.svg":
                 return self.reply(200, APP_ICON, "image/svg+xml")
             if url.path in FONT_FILES:
