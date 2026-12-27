@@ -25,23 +25,22 @@
 <header class="mast" id="top">
   <div class="wrap mast-layout">
     <a class="brand" href="#top"><img src="assets/mark.svg" alt="" width="33" height="33">CiteNotch</a>
-    <nav aria-label="Main"><a href="#sample">Sample</a><a href="#scope">Coverage</a><a href="https://github.com/Signal-work-labs/citenotch">GitHub</a></nav>
+    <nav aria-label="Main"><a href="#sample">Sample</a><a href="#workflow">Workflow</a><a href="#scope">Coverage</a><a class="nav-sign-in" href="https://citenotch.signalworklabs.dev/login">Sign in</a></nav>
   </div>
 </header>
 <main id="main" tabindex="-1">
   <section class="wrap hero" aria-labelledby="intro-heading">
     <div class="intro">
-      <p class="label">Signalwork Labs · Legal citation review</p>
-      <h1 id="intro-heading">Check the citation.<br>Read the source.</h1>
-      <p class="lede">CiteNotch compares a brief with Indian Supreme Court judgments. See what matches, what changed, and what still needs a human check.</p>
+      <h1 id="intro-heading">Check the citation.<br><span>Read the source.</span></h1>
+      <p class="lede">Compare your legal brief with Indian Supreme Court judgments. Find changed wording and citations that need a closer look.</p>
       <div class="actions">
         <a class="primary" href="#sample">Try the sample</a>
         <a href="https://citenotch.signalworklabs.dev/login">Sign in to the app</a>
       </div>
-      <p class="small">Public example, no sign-in. The hosted app requires an account.</p>
+      <a class="scroll-cue" href="#workflow"><svg width="15" height="26" viewBox="0 0 15 26" fill="none" aria-hidden="true"><path d="M7.5 1v23M1 17l6.5 7 6.5-7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg> See the review workflow</a>
     </div>
     <article class="sample" id="sample" tabindex="-1" aria-labelledby="sample-heading">
-      <div class="sample-top"><span class="label">Fictional brief · 01</span><span class="flag">Quote mismatch</span></div>
+      <div class="sample-top"><span class="folio">Fictional brief</span><span class="flag">Quote mismatch</span></div>
       <h2 id="sample-heading">One word changes the meaning.</h2>
       <p class="cite">Hartwell v. Orrin Logistics<br>412 Synth. Rep. 118 (2004)</p>
       <dl class="comparison">
@@ -55,41 +54,69 @@
           <figure><figcaption>Source excerpt</figcaption><blockquote>A property owner who invites independent contractors onto a loading dock <strong>must</strong> inspect the structure for hidden hazards.</blockquote></figure>
         </div>
       </details>
-      <p class="small">This case and quotation are fictional. Nothing is uploaded here.</p>
+      <p class="small">Fictional case and quotation. No sign-in or upload needed.</p>
     </article>
   </section>
-  <section class="band" aria-labelledby="flow-heading">
-    <div class="wrap">
-      <p class="label">The workflow</p>
-      <h2 id="flow-heading">From a brief to a review.</h2>
-      <ol class="steps">
-        <li><h3>Add the brief</h3><p>Paste text or upload a TXT, DOCX, or text-based PDF.</p></li>
-        <li><h3>Compare the evidence</h3><p>Open flagged citations, read the source excerpt, and check changed wording in context.</p></li>
-        <li><h3>Record your decision</h3><p>Keep notes in the current tab, compare with a prior draft, or download the review.</p></li>
-      </ol>
+
+  <section class="workflow" id="workflow" aria-label="The review workflow">
+    <div class="chapter wrap" id="add-brief">
+      <div class="chapter-copy">
+        <p class="chapter-index">Step 1 <span>/ 3</span></p>
+        <h2>Start with your brief.</h2>
+        <p>Paste text or upload a TXT, DOCX, or text-based PDF. Check a full brief or a single citation.</p>
+      </div>
+      <figure class="preview">
+        <a class="capture" href="assets/intake.jpg" aria-label="Enlarge fictional brief input screenshot"><img src="assets/intake.jpg" alt="CiteNotch brief input with a fictional passage about a loading dock" width="1056" height="736" loading="lazy" decoding="async"></a>
+        <figcaption>Brief input · Fictional example <a href="assets/intake.jpg">Full size</a></figcaption>
+      </figure>
+    </div>
+    <div class="chapter chapter-reverse wrap">
+      <div class="chapter-copy">
+        <p class="chapter-index">Step 2 <span>/ 3</span></p>
+        <h2>See exactly what changed.</h2>
+        <p>Open a flagged citation. Compare the brief, the source excerpt and the changed wording side by side.</p>
+      </div>
+      <figure class="preview evidence">
+        <a class="capture" href="assets/evidence.jpg" aria-label="Enlarge fictional source comparison screenshot"><img src="assets/evidence.jpg" alt="CiteNotch fictional quote mismatch, comparing may and must with both passages in context" width="762" height="776" loading="lazy" decoding="async"></a>
+        <figcaption>Evidence comparison · Fictional example <a href="assets/evidence.jpg">Full size</a></figcaption>
+      </figure>
+    </div>
+    <div class="chapter wrap">
+      <div class="chapter-copy">
+        <p class="chapter-index">Step 3 <span>/ 3</span></p>
+        <h2>Return to your review.</h2>
+        <p>Record your decisions, resume pending findings, compare revisions or download a review.</p>
+      </div>
+      <figure class="preview">
+        <a class="capture" href="assets/record.jpg" aria-label="Enlarge fictional saved review screenshot"><img src="assets/record.jpg" alt="CiteNotch saved fictional loading dock review with pending findings and compare revision actions" width="1196" height="554" loading="lazy" decoding="async"></a>
+        <figcaption>Saved review · Fictional example <a href="assets/record.jpg">Full size</a></figcaption>
+      </figure>
     </div>
   </section>
+
   <section class="wrap scope" id="scope" aria-labelledby="scope-heading">
     <div>
-      <p class="label">Coverage and limits</p>
-      <h2 id="scope-heading">What the checker can tell you.</h2>
-      <dl>
-        <dt>Coverage is limited.</dt>
-        <dd>The corpus covers a collection of Indian Supreme Court judgments. It is not a comprehensive case-law database.</dd>
-        <dt>Not found does not mean invented.</dt>
-        <dd>Unrecognized citation formats and unreadable PDF pages can leave gaps. Verify important references independently.</dd>
-        <dt>The judgment is the authority.</dt>
-        <dd>Use the findings to guide a review, not as legal advice or a conclusion that a case is still good law.</dd>
-      </dl>
+      <h2 id="scope-heading">The judgment is the authority.</h2>
+      <p class="lede">CiteNotch supports your review, not a legal conclusion.</p>
       <a href="https://github.com/Signal-work-labs/citenotch/blob/main/docs/source-evidence.md">How source links work</a>
     </div>
-    <figure class="capture">
-      <img src="assets/review.png" alt="CiteNotch app showing the two versions of a fictional quote side by side and identifying an unreadable page" width="1440" height="1662" loading="lazy">
-      <figcaption>Sample app screenshot. Fictional brief and cases.</figcaption>
-    </figure>
+    <dl>
+      <dt>Coverage is limited.</dt>
+      <dd>A collection of Indian Supreme Court judgments, not a comprehensive case-law database.</dd>
+      <dt>Not found does not mean invented.</dt>
+      <dd>Unrecognized citation formats and unreadable PDF pages can leave gaps. Verify important references independently.</dd>
+      <dt>Human review is essential.</dt>
+      <dd>Findings are not legal advice or confirmation that a case is still good law.</dd>
+    </dl>
+  </section>
+  <section class="closing" aria-labelledby="closing-heading">
+    <div class="wrap closing-inner">
+      <div><h2 id="closing-heading">Check your next brief.</h2><p>Start a review in your private CiteNotch workspace.</p></div>
+      <a class="primary" href="https://citenotch.signalworklabs.dev/login">Sign in to the app</a>
+    </div>
   </section>
 </main>
-<footer class="band">
+<footer>
   <div class="wrap foot"><span>CiteNotch · A Signalwork Labs project</span><a href="https://signalworklabs.dev/products/citenotch/">Main site</a><a href="https://signalworklabs.dev/">Signalwork Labs</a><a href="https://github.com/Signal-work-labs/citenotch">Source on GitHub</a></div>
 </footer>
 </body>
