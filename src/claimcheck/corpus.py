@@ -43,6 +43,9 @@ class Case:
     def has_indexed_text(self) -> bool:
         return bool(self.text and self.text.strip())
 
+    def indexed_text_length(self) -> int:
+        return len(self.text or "")
+
     @property
     def tokens(self) -> list[str]:
         if not self._tokens:
@@ -145,6 +148,9 @@ class _StoredCase(Case):
             "SELECT length(trim(text, char(9, 10, 13, 32))) > 0 FROM cases WHERE rowid = ?",
             (self._rowid,),
         ).fetchone()[0])
+
+    def indexed_text_length(self) -> int:
+        return self._db.execute("SELECT length(text) FROM cases WHERE rowid = ?", (self._rowid,)).fetchone()[0] or 0
 
     @property
     def text(self) -> str:

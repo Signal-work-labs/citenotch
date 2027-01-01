@@ -452,6 +452,17 @@ h3 { font-size: 1.125rem; }
 .quick-page .report-bar { margin-top: 1.25rem; }
 .quote-hit { padding: 1rem 0; border-top: 1px solid var(--line); }
 .quote-hit blockquote { font-family: var(--editorial); line-height: 1.6; }
+.research-layout { display: grid; grid-template-columns: minmax(0,1.65fr) minmax(0,1fr); gap: 1.4rem; align-items: start; margin-top: 1rem; }
+.research-layout > * { min-width: 0; }
+.research-shortlist { border: 1px solid var(--line); padding: 1rem; background: var(--paper); border-radius: 4px; overflow-wrap: anywhere; }
+.research-shortlist h2 { margin-top: 0; }
+.research-shortlist .button { width: 100%; text-align: center; text-decoration: none; }
+.research-passage { font-family: var(--editorial); margin: .75rem 0; padding: .7rem .9rem; background: var(--paper); border-left: 3px solid var(--accent); overflow-wrap: anywhere; }
+.shortlist-action { display: inline-block; margin: .3rem 0; }
+.shortlist-action button { background: var(--surface); color: var(--accent-ink); border: 1px solid var(--control-line); font-weight: 600; }
+.shortlist-action button:hover { background: var(--accent-soft); }
+.research-form > div:nth-child(2) { flex: 2 1 18rem; }
+@media (max-width: 800px) { .research-layout { grid-template-columns: 1fr; } }
 .history-pagination { margin-block: 1rem; }
 
 #authorities-panel { border: 1px solid var(--line); padding: 1rem; margin-block: .8rem; background: var(--paper); }
