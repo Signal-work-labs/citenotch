@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 
 from .corpus import ARCHIVE, Corpus
+from .historical_source_links import reviewed_pdf_id
 
 # Each exact citation+date tuple was checked against the official annexure row
 # and the identically dated SCR citation/title on page 1 of the SCI JUDIS PDF.
@@ -29,7 +30,7 @@ SCR_KEY = re.compile(r"[0-9]{4} (?:[1-9][0-9]*(?: supp)?|supp\. [1-9][0-9]*|supp
 
 
 def official_pdf(row: dict) -> str:
-    identifier = JUDIS.get((row["neutral"], row["scr"], row["decision_date"]))
+    identifier = JUDIS.get((row["neutral"], row["scr"], row["decision_date"])) or reviewed_pdf_id(row)
     return f"https://api.sci.gov.in/jonew/judis/{identifier}.pdf" if identifier else ""
 
 
