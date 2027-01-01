@@ -152,6 +152,15 @@ for the three pinned source packets. Two distinct accounts must independently
 review the original pages. Receipts never admit judgment text; the exact
 private expanded preview is a deployment prerequisite for recording reviews.
 
+## Case research and private citation shortlist
+
+Use **Case research** to search existing indexed judgments by legal keywords,
+exact word sequence, name or citation, filter by court/year, inspect
+archive-linked extracted passages (not court pinpoints), and carry selected
+citation numbers into brief checking. Unlinked records and historical metadata
+remain explicitly limited. See [the case research workspace](docs/case-research-workspace.md)
+for coverage, source and privacy limitations.
+
 ## What it checks
 
 For every full case citation, either `Party v. Party, 123 Reporter 456 (Court Year)` or Indian (`2026 INSC 668`,

@@ -14,6 +14,7 @@ from test_pdf import make_pdf
 from test_web import PASSWORD, Site
 from test_historical_web import catalog
 from test_source_review_queue import source_fixture
+from test_case_research import case_site
 
 
 def test_saved_pdf_review_in_browser(tmp_path, catalog):
@@ -50,5 +51,12 @@ def test_saved_pdf_review_in_browser(tmp_path, catalog):
 def test_independent_historical_source_review_in_browser(source_fixture):
     site, _, _, _ = source_fixture
     subprocess.run(["node", str(Path(__file__).with_name("source_review_browser.cjs")), site.url],
+                   check=True, timeout=45,
+                   env={**os.environ, "CITENOTCH_SMOKE_PASSWORD": PASSWORD})
+
+
+def test_private_case_research_browser(case_site):
+    site, _, _, _, _ = case_site
+    subprocess.run(["node", str(Path(__file__).with_name("case_research_browser.cjs")), site.url],
                    check=True, timeout=45,
                    env={**os.environ, "CITENOTCH_SMOKE_PASSWORD": PASSWORD})

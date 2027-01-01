@@ -32,8 +32,8 @@ from xml.etree import ElementTree
 
 from .historical_web import ROUTE as HISTORY_ROUTE, TITLE as HISTORY_TITLE, historical_body, judis_body
 from .source_followup import MAX_FINDINGS, MAX_LOOKUPS, historical_followups, followup_html
-from .research_web import QUICK, READER, ResearchIndex, ResearchInput, search_body, quick_form, quick_result, label_url
-from . import judis_preview, source_review_queue
+from .research_web import QUICK, READER, ResearchIndex, ResearchInput, quick_form, quick_result, label_url
+from . import judis_preview, source_review_queue, case_research
 from .mail import Mailer
 from .oauth import OAuth, OAuthError
 from .accounts import ABSOLUTE, AccountError, Accounts, Busy, Throttled, User
@@ -65,20 +65,20 @@ def page(title: str, body: str, user: User | None = None, script: bool = False, 
         current = active or {"Check a brief": "/", "Your account": "/account", "Users": "/admin",
                              "Saved reviews": "/saved-reviews", HISTORY_TITLE: HISTORY_ROUTE,
                              judis_preview.TITLE: HISTORY_ROUTE, source_review_queue.TITLE: source_review_queue.ROUTE, "Coverage & help": "/coverage",
-                             "Quick citation": "/", "Judgment search": READER, "Judgment reader": READER,
+                             "Quick citation": "/", "Case research": READER, "Judgment reader": READER,
                              "Fictional review": "/"}.get(title)
         def link(url: str, label: str) -> str:
             return (f'<a href="{url}"' + (' aria-current="page"' if url == current else "")
                     + f'>{escape(label)}</a>')
-        source_active = ' data-current' if current in (HISTORY_ROUTE, READER, "/coverage", source_review_queue.ROUTE) else ""
+        source_active = ' data-current' if current in (HISTORY_ROUTE, "/coverage", source_review_queue.ROUTE) else ""
         account_active = ' data-current' if current in ("/account", "/admin") else ""
         account = link("/account", "Account") + (link("/admin", "Users") if user.admin else "")
         nav = (
             '<nav class="primary-nav" aria-label="Main">'
-            + link("/", "Check a brief") + link("/saved-reviews", "Saved reviews") + '</nav>'
+            + link("/", "Check a brief") + link(READER, "Case research") + link("/saved-reviews", "Saved reviews") + '</nav>'
             '<nav class="utility-nav" aria-label="Sources and account">'
             f'<details class="nav-menu"{source_active}><summary>Sources &amp; help</summary>'
-            '<div class="nav-popover">' + link(READER, "Judgment search") + link(HISTORY_ROUTE, HISTORY_TITLE) + link("/coverage", "Coverage & help")
+            '<div class="nav-popover">' + link(HISTORY_ROUTE, HISTORY_TITLE) + link("/coverage", "Coverage & help")
             + (link(source_review_queue.ROUTE, source_review_queue.TITLE) if user.admin else "")
             + '</div></details>'
             f'<details class="nav-menu"{account_active}><summary>Account</summary><div class="nav-popover">'
@@ -87,7 +87,7 @@ def page(title: str, body: str, user: User | None = None, script: bool = False, 
         )
     main_class = {
         "Users": ' class="admin-page"', source_review_queue.TITLE: ' class="register-page source-review-page"', "Check a brief": ' class="brief-page"',
-        "Quick citation": ' class="quick-page"', "Judgment search": ' class="register-page history-page"', "Judgment reader": ' class="reading-page"',
+        "Quick citation": ' class="quick-page"', "Case research": ' class="register-page history-page research-page"', "Judgment reader": ' class="reading-page"',
         "Saved reviews": ' class="register-page"', HISTORY_TITLE: ' class="register-page history-page"',
         judis_preview.TITLE: ' class="reading-page"', "Your account": ' class="settings-page"',
         "Coverage & help": ' class="reading-page"', "Fictional review": ' class="sample-page"',
@@ -116,11 +116,12 @@ def _field(label: str, name: str, kind: str = "password", complete: str = "new-p
             f'value="{escape(value)}"{" required" if required else ""}>')
 
 
-def home_page(user: User, cases: int, synthetic: int = 0, *, saved: str = "", sample: bool = False, enable_ocr: bool = False) -> str:
+def home_page(user: User, cases: int, synthetic: int = 0, *, saved: str = "", sample: bool = False, enable_ocr: bool = False, research_text: str = "") -> str:
     example = "Separate trial of a legislator without legal reason is unfair to the accused. Mamman Khan v. State of Haryana, 2025 INSC 1113."
     if synthetic == cases:
         example = "An owner owes independent contractors a duty to inspect loading platforms for latent defects. Hartwell v. Orrin Logistics, 412 Synth. Rep. 118 (Synth. Cir. 2004)."
-    sample_text = escape(example) if sample else ""
+    sample_text = escape(research_text or (example if sample else ""))
+    shortlist_notice = ('<p class="coverage-warning">Loaded your research shortlist: citation numbers only, not a brief, proposition, quotation or legal-status conclusion. Edit or run the check when ready. <a href="/judgments#research-shortlist">Back to shortlist</a>.</p>' if research_text else "")
     coverage = f" ({synthetic:,} fictional)" if synthetic else ""
     case_label = "case" if cases == 1 else "cases"
     ocr_control = ('<label class="ocr-choice"><input type="checkbox" id="use-ocr"> Try local English OCR on '
@@ -133,7 +134,7 @@ def home_page(user: User, cases: int, synthetic: int = 0, *, saved: str = "", sa
   </div>
 </div>
 <div id="intake-view">
-  <div class="workspace-tabs"><a href="/" aria-current="page">Full brief</a><a href="/quick-check">Quick citation</a></div>
+  <div class="workspace-tabs"><a href="/" aria-current="page">Full brief</a><a href="/quick-check">Quick citation</a><a href="/judgments">Case research</a></div>{shortlist_notice}
   <p class="lead">Upload a document or paste the passages you want to verify.</p>
   <div id="resume-review" class="form-row workspace-notice" hidden>
     <p id="resume-summary" class="hint">A report is ready to review.</p>
@@ -754,6 +755,8 @@ def make_server(
     saved_reviews = SavedReviews(accounts.path)
     source_queue = source_review_queue.ReviewQueue(accounts.path)
     research = ResearchIndex(corpus)
+    shortlist = case_research.Shortlist(accounts.path, research, historical_catalog)
+    research_workspace = case_research.Workspace(research, shortlist, historical_catalog)
     enable_ocr = os.environ.get("CLAIMCHECK_ENABLE_OCR") == "1" and ocr_available()
     busy = threading.Lock()  # one check at a time: bounds memory
 
@@ -870,16 +873,32 @@ def make_server(
             if user is None:
                 return self.go("/login")
             if url.path == "/":
+                if url.query == "research=1":
+                    try:
+                        text = shortlist.brief_text(user.id)
+                    except sqlite3.Error:
+                        return self.reply(503, "Research shortlist temporarily unavailable.")
+                    if not text:
+                        return self.go(READER + "#research-shortlist")
+                    return self.html(home_page(user, len(corpus), synthetic, enable_ocr=enable_ocr, research_text=text))
                 return self.html(home_page(user, len(corpus), synthetic, sample=url.query == "sample=1", enable_ocr=enable_ocr))
             if url.path == QUICK:
                 return self.html(page("Quick citation", quick_form(), user))
             if url.path == READER or re.fullmatch(r"/judgments/[0-9a-f]{32}(/citations)?", url.path):
                 if not busy.acquire(blocking=False):
-                    return self.html(page("Judgment search", '<p role="alert">Another check is using the index. Try again shortly.</p>', user), 503)
+                    return self.html(page("Case research", '<p role="alert">Another check is using the index. Try again shortly.</p>', user), 503)
                 try:
                     if url.path == READER:
-                        code, body = search_body(research, url.query)
-                        title = "Judgment search"
+                        if url.query:
+                            try:
+                                accounts.limit(("research", user.id))
+                            except Throttled:
+                                return self.reply(429, "Too many case research requests. Try again shortly.")
+                        try:
+                            code, body = research_workspace.body(user.id, self.token, url.query)
+                        except sqlite3.Error:
+                            return self.reply(503, "Case research temporarily unavailable.")
+                        title = "Case research"
                     elif url.path.endswith("/citations"):
                         if url.query:
                             return self.reply(400, "Unexpected query.")
@@ -946,6 +965,10 @@ def make_server(
                 return self.check(user)
             if path == QUICK:
                 return self.quick_check(user)
+            if path == case_research.SHORTLIST:
+                if urlsplit(self.path).query:
+                    return self.reply(400, "Invalid shortlist request.")
+                return self.research_shortlist(user)
             if path == source_review_queue.ROUTE:
                 if not user.admin:
                     return self.reply(404, "Not found.")
@@ -979,6 +1002,29 @@ def make_server(
             except ValueError:
                 return self.reply(400, "The form could not be read.")
             action(user, form)
+
+        def research_shortlist(self, user: User) -> None:
+            raw = self.body(MAX_FORM, "The form is too large.")
+            if raw is None:
+                return
+            try:
+                accounts.limit(("research", user.id))
+                fields = parse_qs(raw.decode(), keep_blank_values=True, strict_parsing=True, max_num_fields=4)
+                if set(fields) != {"csrf", "action", "item", "back"} or any(len(v)!=1 for v in fields.values()):
+                    raise ValueError
+                back = case_research.parse_query(fields["back"][0], research_workspace.courts)
+                shortlist.change(user.id, fields["action"][0], fields["item"][0], fields["csrf"][0], self.token)
+            except Throttled:
+                return self.reply(429, "Too many case research requests. Try again shortly.")
+            except PermissionError:
+                return self.reply(403, "Shortlist request denied.")
+            except case_research.ShortlistError as exc:
+                return self.html(page("Case research", _alert(str(exc)) + '<p><a href="/judgments#research-shortlist">Back to case research</a></p>', user), 400)
+            except (ValueError, UnicodeError):
+                return self.reply(400, "Invalid shortlist form.")
+            except sqlite3.Error:
+                return self.reply(503, "Research shortlist temporarily unavailable.")
+            return self.go(READER + ("?" + back.encoded() if back.encoded() else "") + "#research-shortlist")
 
         def source_review_get(self, user: User, query: str) -> None:
             try:
