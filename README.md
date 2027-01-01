@@ -84,7 +84,14 @@ labels are not court pinpoints. For quotes with an ellipsis, the quoted parts mu
 Matching order does not establish that the omitted wording leaves the meaning intact. Near-match quotations show the changed
 words. Unresolved citations can show possible corpus matches when the checker identifies a candidate. Record decisions and
 notes on findings and unchecked references, then download a
-plain-text review or JSON report. Use **Save review** to keep a private copy of the report, reviewer annotations,
+plain-text review or JSON report. For unresolved historical INSC/SCR citations, the result also checks the
+configured metadata catalog by exact number. It shows the official register locator and the exact official PDF
+link when that citation/decision-date tuple is independently known; it does not verify the asserted case name,
+quoted words or legal status. The automated finding remains unresolved. Source links open in a separate tab so
+review decisions stay available. The same locator is saved in the report and included in text and JSON downloads.
+Follow-up is bounded to 100 unresolved entries and 40 distinct numbers per brief; a missing or unavailable
+catalog does not turn a citation into a negative result.
+Use **Save review** to keep a private copy of the report, reviewer annotations,
 and any current comparison baseline. Saved reviews can contain excerpts. The original upload is held in memory;
 when you reopen a saved PDF review, its page references are shown without reopening the original file.
 Search by title in **Saved reviews** or pin a reopened report as the baseline for a revised brief. In **Account**,

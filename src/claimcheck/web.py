@@ -31,6 +31,7 @@ from urllib.parse import parse_qs, urlsplit
 from xml.etree import ElementTree
 
 from .historical_web import ROUTE as HISTORY_ROUTE, TITLE as HISTORY_TITLE, historical_body, judis_body
+from .source_followup import MAX_FINDINGS, MAX_LOOKUPS, historical_followups, followup_html
 from .research_web import QUICK, READER, ResearchIndex, ResearchInput, search_body, quick_form, quick_result, label_url
 from . import judis_preview
 from .mail import Mailer
@@ -449,7 +450,7 @@ def _source_context(finding: Finding) -> str:
         '<div class="judgment-source"><strong>' + escape(source.name) + '</strong>'
         + (f'<p class="hint">{escape(description)}</p>' if description else '')
         + (f'<p class="hint">{escape(citations)}</p>' if citations else '')
-        + mapping + f'<p>{link}</p><p><a href="{escape(label_url("name", source.name), quote=True)}">Find this judgment in the index</a></p></div>'
+        + mapping + f'<p>{link}</p><p><a href="{escape(label_url("name", source.name), quote=True)}" target="_blank" rel="noopener noreferrer">Find this judgment in the index (new tab)</a></p></div>'
     )
 
 
@@ -518,7 +519,7 @@ def _citation_candidates_html(finding: Finding) -> str:
     for candidate in finding.citation_candidates:
         description = " · ".join(value for value in (candidate.court, str(candidate.year or "")) if value)
         keys = ", ".join(candidate.citation_keys)
-        rows.append(f"<li><strong>{escape(candidate.name)}</strong> {escape(description)}<br>{escape(keys)}</li>")
+        rows.append(f'<li><strong><a href="{escape(label_url("name", candidate.name), quote=True)}" target="_blank" rel="noopener noreferrer">{escape(candidate.name)}</a></strong> {escape(description)}<br>{escape(keys)}</li>')
     return (
         '<details><summary>Possible corpus matches</summary>'
         '<p class="hint">Compare the case and citation with your source before making a correction. '
@@ -548,7 +549,8 @@ def _reference_pdf_pages(report: Report, reference: str, pdf: PDFBrief | None) -
                    for page in range(pdf.page(start), pdf.page(end - 1) + 1) if page not in unreadable})
 
 
-def render_html(report: Report, *, interactive: bool = False, pdf: PDFBrief | None = None) -> str:
+def render_html(report: Report, *, interactive: bool = False, pdf: PDFBrief | None = None,
+                source_followups: dict[int, dict] | None = None) -> str:
     checked = len(report.findings)
     verified = report.counts.get(Status.VERIFIED.value, 0)
     unchecked = len(report.unchecked)
@@ -648,6 +650,10 @@ def render_html(report: Report, *, interactive: bool = False, pdf: PDFBrief | No
             '<button id="next-pending" type="button" hidden>Next pending item</button>'
             f'<span class="hint" id="filter-status" role="status">{shown:,} of {total:,} shown</span></div>'
         )
+    if source_followups:
+        out.append(f'<p class="hint">Historical source follow-up covers up to {MAX_FINDINGS} unresolved entries and '
+                   f'{MAX_LOOKUPS} distinct catalog lookups. Other references require independent source research. '
+                   'Catalog locators do not change automated findings.</p>')
     ranked = sorted(enumerate(report.findings), key=lambda item: -SEVERITY[item[1].status])
     lead = next((i for i, finding in ranked if finding.status is not Status.VERIFIED), None)
     out.append('<div class="findings-list">')
@@ -675,6 +681,7 @@ def render_html(report: Report, *, interactive: bool = False, pdf: PDFBrief | No
             f'<p class="finding-reason">{escape(reason)}</p>'
         )
         out.append(_citation_candidates_html(finding))
+        out.append(followup_html((source_followups or {}).get(index), finding))
         if finding.claim.text or finding.evidence or finding.quote_changes or finding.source:
             out.append(_evidence_html(finding, expanded=interactive and index == lead and bool(finding.evidence)))
         if interactive:
@@ -985,6 +992,7 @@ def make_server(
                             f'<h3>{escape(finding.claim.citation.raw)}</h3><span class="badge">{label}</span></header>'
                             f'<p class="finding-reason">{escape(finding.reason)}</p>'
                             + _citation_candidates_html(finding)
+                            + followup_html(historical_followups(historical_catalog, [finding]).get(0), finding)
                             + (_evidence_html(finding, expanded=True) if finding.source or finding.evidence or finding.claim.text else "")
                             + f'<p class="hint report-footnote">{escape(corpus.note())}</p></article>')
                 code, body = quick_result(research, citation, quote, render)
@@ -1156,6 +1164,7 @@ def make_server(
                 warnings = pdf.warnings() if pdf else []
                 record("check_requested", user=user.id)
                 report = Verifier(corpus).check_text(text, coverage_warnings=warnings)
+                source_followups = historical_followups(historical_catalog, report.findings)
                 record("document_checked", user=user.id, claims=len(report.findings), unchecked=len(report.unchecked),
                        worst=report.worst.value)
             except BadInput as e:
@@ -1171,6 +1180,8 @@ def make_server(
                 data = report.to_dict()
                 for original, finding in zip(report.findings, data["findings"]):
                     finding["citation_key"] = original.claim.citation.key
+                for index, followup in source_followups.items():
+                    data["findings"][index]["source_followup"] = followup
                 if report.unchecked:
                     data["unchecked_reasons"] = _unchecked_breakdown(report.unchecked)
                 if pdf:
@@ -1186,11 +1197,11 @@ def make_server(
                     for finding in data["findings"]:
                         citation = finding["claim"]["citation"]
                         finding["pdf_pages"] = [pdf.page(citation["start"]), pdf.page(citation["end"] - 1)]
-                payload = {"html": render_html(report, interactive=True, pdf=pdf), "report": data}
+                payload = {"html": render_html(report, interactive=True, pdf=pdf, source_followups=source_followups), "report": data}
                 snapshot = json.dumps(payload)
                 return self.reply(200, snapshot, "application/json", Vary="Accept",
                                   X_Review_Proof=saved_reviews.proof(user.id, snapshot))
-            self.reply(200, render_html(report, pdf=pdf), "text/html", Vary="Accept")
+            self.reply(200, render_html(report, pdf=pdf, source_followups=source_followups), "text/html", Vary="Accept")
 
         def log_message(self, *args) -> None:
             pass
