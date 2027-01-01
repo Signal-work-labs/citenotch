@@ -229,3 +229,28 @@ def test_missing_and_malformed_catalog_lookup_stay_fail_closed(app, catalog):
     code, body, _ = site.call("/quick-check", {"citation":"1952 INSC 13"}, cookie=cookie)
     assert code == 200 and "Historical catalog unavailable" in body
     assert site.call("/health")[0] == 200
+
+
+def test_reviewed_official_links_reach_quick_and_brief_followup_without_promotion(app, catalog):
+    from claimcheck.historical_source_links import REVIEWED
+    site, cookie = app
+    with sqlite3.connect(catalog) as db:
+        for record in REVIEWED:
+            year, volume, first, last = map(int, record.archive_id.split("_"))
+            db.execute("INSERT INTO citations VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", (
+                record.neutral, record.decision_date, year, year, "", volume, first, last,
+                record.register_page, record.register_ordinal, record.archive_id, '[{"partition":2007}]'))
+    for record in REVIEWED:
+        url = f"https://api.sci.gov.in/jonew/judis/{record.jid}.pdf"
+        code, body, _ = site.call("/quick-check", {
+            "citation":record.neutral, "quote":"Fictional unverified quotation."}, cookie=cookie)
+        assert code == 200 and url in body and "quotation and legal status remain unverified" in body
+    code, raw, _ = site.call("/check", b"The text is unknown. 2007 INSC 483.",
+                             cookie=cookie, Accept="application/json")
+    assert code == 200
+    finding = json.loads(raw)["report"]["findings"][0]
+    assert finding["status"] == "not_found"
+    followup = finding["source_followup"]
+    assert followup["eligible_for_quote_or_text_verification"] is False
+    assert followup["matches"][0]["official_pdf_url"].endswith("/28922.pdf")
+    assert "source" not in finding and not finding["evidence"]
