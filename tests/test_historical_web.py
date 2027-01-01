@@ -173,3 +173,59 @@ def test_judis_preview_without_sidecar(tmp_path):
     finally:
         site.server.shutdown()
         site.server.server_close()
+
+
+def test_quick_and_brief_historical_lookup_stay_unverified(app):
+    site, cookie = app
+    claim = '“Confidential quoted wording has no available text.” 1952 INSC 13.'
+    code, raw, headers = site.call("/check", claim.encode(), cookie=cookie, Accept="application/json")
+    assert code == 200 and headers["Cache-Control"] == "no-store"
+    payload = json.loads(raw)
+    finding = payload["report"]["findings"][0]
+    followup = finding["source_followup"]
+    assert finding["status"] == "not_found" and "source" not in finding
+    assert payload["report"]["worst"] == "not_found"
+    assert followup["state"] == "matched" and followup["matching"] == 1
+    assert followup["eligible_for_quote_or_text_verification"] is False
+    assert followup["matches"][0]["neutral"] == "1952 INSC 13"
+    assert "Confidential" not in json.dumps(followup)
+    assert 'target="_blank" rel="noopener noreferrer"' in payload["html"]
+    assert "case name, quotation and legal status remain unverified" in payload["html"]
+    assert "SCI register page 10 (new tab)" in payload["html"]
+    assert "official_pdf_url" not in followup["matches"][0]
+    path = followup["catalog_url"]
+    assert site.call(path, cookie=cookie)[0] == 200
+    assert site.call(path)[0] == 303
+    assert site.call("/check", claim.encode())[0] == 401
+    code, body, _ = site.call("/quick-check", {"citation":"[1952] SUPP. 1 SCR 513",
+                                             "quote":"A private quoted phrase"}, cookie=cookie)
+    assert code == 200
+    assert "Historical source follow-up" in body and "1952 INSC 1" in body
+    assert "quotation and legal status remain unverified" in body
+    assert "Quote mismatch" not in body
+    assert "Open exact catalog search (new tab)" in body
+    saved = {"title":"Source follow-up", "snapshot":raw, "proof":headers["X-Review-Proof"], "reviews":[]}
+    code, data, _ = site.call("/saved-reviews", json.dumps(saved).encode(), cookie=cookie,
+                              **{"Content-Type":"application/json"})
+    assert code == 200
+    review_id = json.loads(data)["id"]
+    reopened = json.loads(site.call(f"/saved-reviews/{review_id}/data", cookie=cookie)[1])
+    assert reopened["report"]["findings"][0]["source_followup"] == followup
+    assert "Historical source follow-up" in reopened["html"]
+    assert site.call(f"/saved-reviews/{review_id}/data")[0] == 303
+    exported = json.loads(site.call("/saved-reviews/export", cookie=cookie)[1])
+    assert exported[0]["report"]["findings"][0]["source_followup"] == followup
+
+
+def test_missing_and_malformed_catalog_lookup_stay_fail_closed(app, catalog):
+    site, cookie = app
+    code, body, _ = site.call("/quick-check", {"citation":"1952 INSC 999"}, cookie=cookie)
+    assert code == 200 and "No exact number in the historical catalog" in body
+    with sqlite3.connect(catalog) as db:
+        db.execute("UPDATE citations SET register_page=99999 WHERE neutral='1952 INSC 13'")
+    code, body, _ = site.call("/quick-check", {"citation":"1952 INSC 13"}, cookie=cookie)
+    assert code == 200 and "Historical catalog unavailable" in body and "99999" not in body
+    catalog.unlink()
+    code, body, _ = site.call("/quick-check", {"citation":"1952 INSC 13"}, cookie=cookie)
+    assert code == 200 and "Historical catalog unavailable" in body
+    assert site.call("/health")[0] == 200

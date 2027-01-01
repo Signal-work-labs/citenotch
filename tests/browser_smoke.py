@@ -12,14 +12,15 @@ from claimcheck import Corpus
 from claimcheck.corpus import Case
 from test_pdf import make_pdf
 from test_web import PASSWORD, Site
+from test_historical_web import catalog
 
 
-def test_saved_pdf_review_in_browser(tmp_path):
+def test_saved_pdf_review_in_browser(tmp_path, catalog):
     pdf = tmp_path / "fictional.pdf"
-    pdf.write_bytes(make_pdf("Fictional outline.", "", "Alder v. Birch, 2025 INSC 9999."))
+    pdf.write_bytes(make_pdf("Fictional outline.", "", "Alder v. Birch, 1952 INSC 13."))
     site = Site(tmp_path, Corpus([Case("fictional", "Fictional Alder v. Cedar", ["2025 insc 1111"],
                                       "Fictional court", 2025, "The fictional record contains evidence for this test.",
-                                      synthetic=True, decision_date="2025-01-01")]))
+                                      synthetic=True, decision_date="2025-01-01")]), historical_catalog=catalog)
     try:
         subprocess.run(
             ["node", str(Path(__file__).with_suffix(".cjs")), site.url, str(pdf)],

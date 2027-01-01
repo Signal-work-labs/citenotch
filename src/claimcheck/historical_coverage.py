@@ -25,7 +25,7 @@ REASONS = {
     "conflict": "The text index has a competing record or contradictory citation details.",
     "unknown": "The text index does not have enough matching primary details to link the text safely.",
 }
-SCR_KEY = re.compile(r"[0-9]{4} (?:supp\. )?[1-9][0-9]* scr [1-9][0-9]*")
+SCR_KEY = re.compile(r"[0-9]{4} (?:[1-9][0-9]*(?: supp)?|supp\. [1-9][0-9]*|supp) scr [1-9][0-9]*")
 
 
 def official_pdf(row: dict) -> str:
@@ -37,12 +37,14 @@ def text_coverage(corpus: Corpus | None, row: dict) -> str:
     if corpus is None:
         return "unknown"
     neutral = row["neutral"].lower()
-    supplement = row["supplement"].lower()
-    scr = (f'{row["reporter_year"]} ' + (f"{supplement} " if supplement else "")
-           + f'{row["volume"]} scr {row["first_page"]}')
+    supplement = " supp" if row["supplement"] else ""
+    scr = f'{row["reporter_year"]} {row["volume"]}{supplement} scr {row["first_page"]}'
     # Including aliases when looking for a possible competing match is
     # conservative. Alias keys cannot establish a positive link by themselves.
-    candidates = {id(c): c for c in [*corpus.at(neutral), *corpus.at(scr)] if not c.synthetic}
+    # A legacy supplement key cannot prove identity, but a competing record
+    # under that spelling must still block a positive match.
+    legacy = f'{row["reporter_year"]} supp. {row["volume"]} scr {row["first_page"]}' if supplement else ""
+    candidates = {id(c): c for key in (neutral, scr, legacy) if key for c in corpus.at(key) if not c.synthetic}
     if not candidates:
         return "catalog_only"
     if len(candidates) != 1:

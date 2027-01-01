@@ -258,6 +258,8 @@ td form { display: inline-block; margin: .15rem 0; }
 }
 .report-options button { text-align: start; border-color: transparent; }
 .report-options button:hover { background: var(--accent-soft); }
+.source-followup { border-left: 3px solid var(--accent); padding: .5rem .75rem; margin: .8rem 0; overflow-wrap: anywhere; }
+.source-followup h4 { margin: 0 0 .4rem; }
 .report-actions #export-text { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
 .report-actions #export-text:hover { background: var(--accent-hover); }
 #baseline-control { margin: .65rem 0; }
@@ -1192,6 +1194,16 @@ function readableReport(report) {
         '. This mapping connects editions; it does not verify the cited edition or its page numbers.');
       else if (src.indexed_citation) lines.push('Direct match in this index: ' + src.indexed_citation);
       if (src.pdf_url) lines.push('Archived judgment PDF: ' + src.pdf_url);
+    }
+    if (finding.source_followup) {
+      const followup = finding.source_followup;
+      lines.push('Historical source follow-up (metadata only): ' + followup.message);
+      for (const row of followup.matches || []) {
+        lines.push([row.neutral, row.scr, row.court, row.decision_date].join(' · '),
+          'SCI register page ' + row.register_page + ', row ' + row.register_ordinal + ': ' + row.register_url);
+        if (row.official_pdf_url) lines.push('Official judgment PDF: ' + row.official_pdf_url);
+      }
+      if (followup.matching > followup.matches.length) lines.push('More catalog matches available; search the full number.');
     }
     for (const candidate of finding.citation_candidates || []) {
       lines.push('Possible corpus match: ' + candidate.name + ' — ' + candidate.citation_keys.join(', '));
