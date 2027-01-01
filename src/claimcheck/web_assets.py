@@ -394,6 +394,15 @@ h3 { font-size: 1.125rem; }
 .history-availability { font-size: .94rem; }
 .history-draft-page { padding-block-start: .9rem; }
 .history-draft-text { font-family: var(--editorial); line-height: 1.7; }
+.source-review-page fieldset { min-width: 0; padding: 1rem; margin-block: 1.15rem; border: 1px solid var(--line); border-radius: 4px; }
+.source-review-page legend { font-weight: 700; padding-inline: .25rem; }
+.source-review-page fieldset label { display: block; margin: .65rem 0; }
+.source-review-page fieldset ol { padding-inline-start: 1.5rem; }
+.source-review-page fieldset li { margin-block: .65rem; }
+.source-review-page fieldset li label { display: inline; margin-inline-end: .6rem; }
+.source-review-page select { max-width: 100%; }
+.source-review-page dd { margin-inline-start: 0; overflow-wrap: anywhere; }
+.source-review-page details { margin-block: 1.2rem; }
 @media (max-width: 58rem) {
   .masthead-inner, main { width: min(100% - 2rem, 82rem); }
   .masthead-inner { flex-wrap: wrap; gap: .2rem 1rem; padding-block: .45rem; }

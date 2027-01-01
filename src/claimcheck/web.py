@@ -33,7 +33,7 @@ from xml.etree import ElementTree
 from .historical_web import ROUTE as HISTORY_ROUTE, TITLE as HISTORY_TITLE, historical_body, judis_body
 from .source_followup import MAX_FINDINGS, MAX_LOOKUPS, historical_followups, followup_html
 from .research_web import QUICK, READER, ResearchIndex, ResearchInput, search_body, quick_form, quick_result, label_url
-from . import judis_preview
+from . import judis_preview, source_review_queue
 from .mail import Mailer
 from .oauth import OAuth, OAuthError
 from .accounts import ABSOLUTE, AccountError, Accounts, Busy, Throttled, User
@@ -64,13 +64,13 @@ def page(title: str, body: str, user: User | None = None, script: bool = False, 
     if user:
         current = active or {"Check a brief": "/", "Your account": "/account", "Users": "/admin",
                              "Saved reviews": "/saved-reviews", HISTORY_TITLE: HISTORY_ROUTE,
-                             judis_preview.TITLE: HISTORY_ROUTE, "Coverage & help": "/coverage",
+                             judis_preview.TITLE: HISTORY_ROUTE, source_review_queue.TITLE: source_review_queue.ROUTE, "Coverage & help": "/coverage",
                              "Quick citation": "/", "Judgment search": READER, "Judgment reader": READER,
                              "Fictional review": "/"}.get(title)
         def link(url: str, label: str) -> str:
             return (f'<a href="{url}"' + (' aria-current="page"' if url == current else "")
                     + f'>{escape(label)}</a>')
-        source_active = ' data-current' if current in (HISTORY_ROUTE, READER, "/coverage") else ""
+        source_active = ' data-current' if current in (HISTORY_ROUTE, READER, "/coverage", source_review_queue.ROUTE) else ""
         account_active = ' data-current' if current in ("/account", "/admin") else ""
         account = link("/account", "Account") + (link("/admin", "Users") if user.admin else "")
         nav = (
@@ -79,13 +79,14 @@ def page(title: str, body: str, user: User | None = None, script: bool = False, 
             '<nav class="utility-nav" aria-label="Sources and account">'
             f'<details class="nav-menu"{source_active}><summary>Sources &amp; help</summary>'
             '<div class="nav-popover">' + link(READER, "Judgment search") + link(HISTORY_ROUTE, HISTORY_TITLE) + link("/coverage", "Coverage & help")
+            + (link(source_review_queue.ROUTE, source_review_queue.TITLE) if user.admin else "")
             + '</div></details>'
             f'<details class="nav-menu"{account_active}><summary>Account</summary><div class="nav-popover">'
             + account + '<form method="post" action="/logout"><button type="submit">Sign out</button></form>'
             '</div></details></nav>'
         )
     main_class = {
-        "Users": ' class="admin-page"', "Check a brief": ' class="brief-page"',
+        "Users": ' class="admin-page"', source_review_queue.TITLE: ' class="register-page source-review-page"', "Check a brief": ' class="brief-page"',
         "Quick citation": ' class="quick-page"', "Judgment search": ' class="register-page history-page"', "Judgment reader": ' class="reading-page"',
         "Saved reviews": ' class="register-page"', HISTORY_TITLE: ' class="register-page history-page"',
         judis_preview.TITLE: ' class="reading-page"', "Your account": ' class="settings-page"',
@@ -742,6 +743,7 @@ def make_server(
     address: tuple[str, int], corpus: Corpus, accounts: Accounts, audit: AuditLog | None = None, behind_proxy: bool = False,
     oauth: OAuth | None = None, mailer: Mailer | None = None, public_url: str = "", open_signup: bool = False,
     *, historical_catalog: Path | None = None, historical_judis_preview: Path | None = None,
+    source_review_preview: Path | None = None,
 ) -> ThreadingHTTPServer:
     if mailer and not public_url.startswith("https://"):
         raise ValueError("CLAIMCHECK_PUBLIC_URL must be the site's https:// address when email is set")  # emailed links never trust the Host header
@@ -750,6 +752,7 @@ def make_server(
     providers = tuple((p.name, p.label) for p in oauth.providers.values()) if oauth else ()
     synthetic = sum(case.synthetic for case in corpus.cases)
     saved_reviews = SavedReviews(accounts.path)
+    source_queue = source_review_queue.ReviewQueue(accounts.path)
     research = ResearchIndex(corpus)
     enable_ocr = os.environ.get("CLAIMCHECK_ENABLE_OCR") == "1" and ocr_available()
     busy = threading.Lock()  # one check at a time: bounds memory
@@ -895,11 +898,15 @@ def make_server(
             if url.path == "/sample-review":
                 return self.html(sample_review_page(user))
             if url.path == HISTORY_ROUTE:
-                code, body = historical_body(historical_catalog, url.query, corpus, historical_judis_preview)
+                code, body = historical_body(historical_catalog, url.query, corpus, historical_judis_preview, admin=user.admin)
                 return self.html(page(HISTORY_TITLE, body, user), code)
             if url.path == judis_preview.ROUTE:
                 code, body = judis_body(historical_catalog, historical_judis_preview, url.query)
                 return self.html(page(judis_preview.TITLE, body, user), code)
+            if url.path == source_review_queue.ROUTE:
+                if not user.admin:
+                    return self.reply(404, "Not found.")
+                return self.source_review_get(user, url.query)
             if url.path == "/coverage":
                 return self.html(coverage_page(user, len(corpus), synthetic))
             if url.path == "/saved-reviews":
@@ -939,6 +946,12 @@ def make_server(
                 return self.check(user)
             if path == QUICK:
                 return self.quick_check(user)
+            if path == source_review_queue.ROUTE:
+                if not user.admin:
+                    return self.reply(404, "Not found.")
+                if urlsplit(self.path).query:
+                    return self.reply(400, "Invalid source review request.")
+                return self.source_review_post(user)
             if path == "/saved-reviews":
                 return self.save_review(user)
             delete_match = re.fullmatch(r"/saved-reviews/([0-9a-f]{32})/delete", path)
@@ -966,6 +979,74 @@ def make_server(
             except ValueError:
                 return self.reply(400, "The form could not be read.")
             action(user, form)
+
+        def source_review_get(self, user: User, query: str) -> None:
+            try:
+                if not query:
+                    body = source_review_queue.queue_body(source_queue, user, historical_catalog, source_review_preview)
+                    return self.html(page(source_review_queue.TITLE, body, user))
+                if len(query) > 160:
+                    raise ValueError
+                fields = parse_qs(query, keep_blank_values=True, strict_parsing=True, max_num_fields=2)
+                if (set(fields) not in ({"citation"}, {"citation", "receipt"}, {"citation", "draft"}) or any(len(v) != 1 for v in fields.values())
+                        or any(fields[k] != ["1"] for k in ("receipt", "draft") if k in fields)):
+                    raise ValueError
+                packet = source_review_queue.packets().get(fields["citation"][0])
+                if packet is None:
+                    return self.reply(404, "Source review packet not found.")
+                if "receipt" in fields:
+                    receipt = source_queue.receipt(user, packet)
+                    if receipt is None:
+                        return self.reply(404, "Source review receipt not found.")
+                    return self.reply(200, json.dumps(receipt), "application/json",
+                                      Content_Disposition='attachment; filename="citenotch-source-review.json"')
+            except PermissionError:
+                return self.reply(404, "Not found.")
+            except ValueError:
+                return self.reply(400, "Invalid source review query.")
+            except sqlite3.Error:
+                return self.reply(503, "Source review temporarily unavailable.")
+            try:
+                draft = source_review_queue.load_draft(packet, historical_catalog, source_review_preview)
+            except (OSError, ValueError, KeyError, TypeError, sqlite3.Error):
+                draft = None
+            if "draft" in fields:
+                if draft is None:
+                    return self.reply(503, "Pinned source draft unavailable.")
+                body = (f'<p><a href="{escape(source_review_queue.detail_url(packet.record.neutral))}">Back to review packet</a></p>'
+                        + judis_preview.render(draft))
+                return self.html(page(source_review_queue.TITLE, body, user, heading="Review-only judgment draft"))
+            try:
+                body = source_review_queue.detail_body(source_queue, user, packet, draft, self.token)
+            except (PermissionError, sqlite3.Error):
+                return self.reply(503, "Source review temporarily unavailable.")
+            return self.html(page(source_review_queue.TITLE, body, user), 200 if draft else 503)
+
+        def source_review_post(self, user: User) -> None:
+            raw = self.body(MAX_FORM, "The form is too large.")
+            if raw is None:
+                return
+            try:
+                fields = parse_qs(raw.decode(), keep_blank_values=True, strict_parsing=True, max_num_fields=32)
+                citation = fields.pop("citation", [])
+                if len(citation) != 1:
+                    raise ValueError
+                packet = source_review_queue.packets().get(citation[0])
+                if packet is None:
+                    return self.reply(404, "Source review packet not found.")
+                if source_review_queue.load_draft(packet, historical_catalog, source_review_preview) is None:
+                    return self.reply(503, "Pinned source packet unavailable. No review was recorded.")
+                source_queue.record(user, packet, fields, self.token)
+            except PermissionError:
+                return self.reply(403, "Source review request denied.")
+            except source_review_queue.ReviewError as exc:
+                return self.html(page(source_review_queue.TITLE, _alert(str(exc)) +
+                                      f'<p><a href="{escape(source_review_queue.detail_url(packet.record.neutral))}">Return to review packet</a></p>', user), 400)
+            except (OSError, KeyError, TypeError, sqlite3.Error):
+                return self.reply(503, "Source review temporarily unavailable.")
+            except ValueError:
+                return self.reply(400, "Invalid source review form.")
+            return self.go(source_review_queue.detail_url(packet.record.neutral))
 
         def quick_check(self, user: User) -> None:
             try:
@@ -1215,6 +1296,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--corpus", default="data/insc")
     ap.add_argument("--historical-judis-preview", type=Path, help="optional pinned review-only JUDIS sidecar")
+    ap.add_argument("--source-review-preview", type=Path, help="optional separately mounted administrator-only expanded JUDIS review sidecar")
     ap.add_argument("--historical-catalog", type=Path, help="optional, separate read-only .catalog.sqlite3")
     ap.add_argument("--audit", help="audit log of its own; never share one with the command line tool")
     ap.add_argument("--accounts", default="accounts/accounts.db")
@@ -1230,7 +1312,8 @@ def main() -> int:
         server = make_server((args.host, args.port), corpus, Accounts(args.accounts), audit, args.behind_proxy,
                              OAuth.from_env(dict(os.environ), log=lambda m: print(m, file=sys.stderr)),
                              Mailer.from_env(dict(os.environ)), os.environ.get("CLAIMCHECK_PUBLIC_URL", ""),
-                             os.environ.get("CLAIMCHECK_SIGNUP") == "open", historical_catalog=args.historical_catalog, historical_judis_preview=args.historical_judis_preview)
+                             os.environ.get("CLAIMCHECK_SIGNUP") == "open", historical_catalog=args.historical_catalog, historical_judis_preview=args.historical_judis_preview,
+                             source_review_preview=args.source_review_preview)
     except (OSError, ValueError, sqlite3.Error) as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
