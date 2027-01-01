@@ -13,6 +13,7 @@ from claimcheck.corpus import Case
 from test_pdf import make_pdf
 from test_web import PASSWORD, Site
 from test_historical_web import catalog
+from test_source_review_queue import source_fixture
 
 
 def test_saved_pdf_review_in_browser(tmp_path, catalog):
@@ -41,3 +42,13 @@ def test_saved_pdf_review_in_browser(tmp_path, catalog):
     finally:
         site.server.shutdown()
         site.server.server_close()
+
+
+# A second synthetic workspace uses only fictional preview text, exact-packet
+# test pins and two independently authenticated local administrator accounts.
+
+def test_independent_historical_source_review_in_browser(source_fixture):
+    site, _, _, _ = source_fixture
+    subprocess.run(["node", str(Path(__file__).with_name("source_review_browser.cjs")), site.url],
+                   check=True, timeout=45,
+                   env={**os.environ, "CITENOTCH_SMOKE_PASSWORD": PASSWORD})

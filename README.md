@@ -147,6 +147,11 @@ read-only in container installs; neither file is the quote corpus. The app
 accepts only the exact built artifact. Missing or changed files do not break
 catalog search or brief checking. Do not commit the artifact or source PDFs.
 
+Administrators may use the [bounded historical source review queue](docs/historical-source-review-queue.md)
+for the three pinned source packets. Two distinct accounts must independently
+review the original pages. Receipts never admit judgment text; the exact
+private expanded preview is a deployment prerequisite for recording reviews.
+
 ## What it checks
 
 For every full case citation, either `Party v. Party, 123 Reporter 456 (Court Year)` or Indian (`2026 INSC 668`,
