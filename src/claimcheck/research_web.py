@@ -26,6 +26,7 @@ MAX_QUOTE = 1000
 MAX_RESULTS = 35
 MAX_QUOTE_CANDIDATES = 50
 CHUNK = 24_000
+MAX_LOCATED_PASSAGE = 720
 
 
 class ResearchInput(ValueError):
@@ -67,7 +68,7 @@ class ResearchIndex:
     def url(self, case: Case) -> str:
         return READER + "/" + self.ids[id(case)]
 
-    def search(self, kind: str, query: str) -> tuple[list[Case], bool]:
+    def search(self, kind: str, query: str, *, predicate=None) -> tuple[list[Case], bool]:
         query = _valid(query, MAX_QUERY)
         if not query:
             raise ResearchInput("Enter a case name, citation, date or year.")
@@ -95,6 +96,8 @@ class ResearchIndex:
             matches = [case for case in self.corpus.cases if case.year == int(query)]
         else:
             raise ResearchInput("Choose a supported search type.")
+        if predicate is not None:
+            matches = [case for case in matches if predicate(case)]
         return matches[:MAX_RESULTS], len(matches) > MAX_RESULTS
 
     def quote_discovery(self, quote: str) -> tuple[list[tuple[Case, str]], bool]:
@@ -210,14 +213,17 @@ class ResearchIndex:
         if case is None:
             return 404, '<p>No record at this link in the current loaded index. <a href="/judgments">Search again.</a></p>'
         try:
-            fields = parse_qs(raw_query, keep_blank_values=True, strict_parsing=True, max_num_fields=2) if raw_query else {}
-            if set(fields) - {"part", "term"} or any(len(v) != 1 for v in fields.values()):
+            fields = parse_qs(raw_query, keep_blank_values=True, strict_parsing=True, max_num_fields=3) if raw_query else {}
+            if set(fields) - {"part", "term", "span"} or any(len(v) != 1 for v in fields.values()):
                 raise ResearchInput("Use one page or one search term.")
             p = fields.get("part", ["1"])[0]
             if not re.fullmatch(r"[1-9][0-9]{0,5}", p):
                 raise ResearchInput("Choose a valid part.")
             part = int(p)
             term = _valid(fields.get("term", [""])[0], 100)
+            span = fields.get("span", [""])[0]
+            if span and (term or not re.fullmatch(r"[0-9]{1,8}:[0-9]{1,8}", span)):
+                raise ResearchInput("Choose a valid extracted passage.")
         except (ValueError, ResearchInput):
             return 400, '<p role="alert">Invalid reading location or search term.</p><a href="/judgments">Back to search</a>'
         try:
@@ -227,6 +233,13 @@ class ResearchIndex:
             sections = max(1, (len(text) + CHUNK - 1) // CHUNK)
             if part > sections:
                 return 404, '<p>No such part in this extracted record.</p>'
+            located = ""
+            if span:
+                start, end = map(int, span.split(":"))
+                if not (0 <= start < end <= len(text) and end-start <= MAX_LOCATED_PASSAGE and start//CHUNK+1==part):
+                    return 400, '<p role="alert">Invalid extracted passage locator.</p>'
+                located = (f'<section id="located-extract" class="quote-hit"><h3>Located extracted passage</h3>'
+                           f'<blockquote>{escape(text[start:end])}</blockquote><p class="hint">Extracted character offsets {start}–{end} (zero-based, end exclusive), not a court pinpoint or a legal conclusion.</p></section>')
             link = (f'<a href="{escape(src.pdf_url, quote=True)}" rel="noopener noreferrer" target="_blank">Open archived PDF</a>'
                     if src.pdf_url else f'<a href="{OFFICIAL_SEARCH}" rel="noopener noreferrer" target="_blank">Search official e-SCR</a>'
                     if not src.fictional and src.court == "Supreme Court of India" else '<span class="hint">No public PDF link in this record.</span>')
@@ -252,43 +265,19 @@ class ResearchIndex:
             pagination += "</nav>"
             extract = (f'<div class="history-draft-text">{escape(text[(part-1)*CHUNK:part*CHUNK])}</div>' if text.strip()
                        else '<p>No indexed judgment text is available for this record.</p>')
-            return 200, (f'<a href="/judgments">Back to judgment search</a><h2>{escape(case.name)}</h2><p class="hint">{escape(metadata)}</p>'
+            return 200, (f'<a href="/judgments">Back to case research</a><h2>{escape(case.name)}</h2><p class="hint">{escape(metadata)}</p>'
                          f'<p>{escape(" · ".join(src.citations))}</p><p>{link}</p><p><a href="{self.url(case)}/citations">Explore later citation mentions</a></p>'
                          '<p class="coverage-warning">Indexed extracted text, not a certified edition. Parts are not court page or paragraph numbers. '
                          'Check the original document before relying on a passage. Legal status has not been assessed.</p>'
                          f'<form class="history-form" method="get" action="{self.url(case)}"><div><label for="reader-term">Find text in this judgment</label>'
                          f'<input name="term" id="reader-term" type="search" maxlength="100" value="{escape(term, quote=True)}"></div>'
-                         '<button type="submit">Find text</button></form>' + results + pagination + extract + pagination)
+                         '<button type="submit">Find text</button></form>' + located + results + pagination + extract + pagination)
         finally:
             case.clear_caches()
 
 
-def search_body(index: ResearchIndex, raw_query: str) -> tuple[int, str]:
-    kind, query, output, status = "citation", "", "", 200
-    try:
-        fields = parse_qs(raw_query, keep_blank_values=True, strict_parsing=True, max_num_fields=2) if raw_query else {}
-        if set(fields) - {"kind", "q"} or any(len(v) != 1 for v in fields.values()):
-            raise ResearchInput("Use one search value.")
-        kind, query = fields.get("kind", ["citation"])[0], _valid(fields.get("q", [""])[0], MAX_QUERY)
-        if raw_query:
-            matches, more = index.search(kind, query)
-            output = '<h2>Indexed judgments</h2>' + index.cards(matches, more)
-    except (ResearchInput, ValueError) as exc:
-        output, status = f'<p role="alert">{escape(str(exc))}</p>', 400
-    options = "".join(f'<option value="{key}"{" selected" if key==kind else ""}>{label}</option>'
-                      for key,label in (("citation","Exact citation"),("name","Case name"),("date","Decision date"),("year","Decision year")))
-    form = (f'<form class="history-form" method="get" action="{READER}"><div><label for="research-kind">Search by</label>'
-            f'<select name="kind" id="research-kind">{options}</select></div><div><label for="research-query">Query</label>'
-            f'<input id="research-query" name="q" type="search" maxlength="{MAX_QUERY}" value="{escape(query, quote=True)}" required></div>'
-            '<button type="submit">Search</button></form>')
-    return status, ('<p>Search the currently loaded judgment index, read its extracted text, and follow source links. '
-                    'Not all courts, years or editions are covered.</p>' + form + output
-                    + '<aside class="privacy-notice"><strong>Looking for an older citation?</strong> '
-                    '<a href="/historical-citations">Search the historical metadata catalog</a>. A catalog match alone does not verify quoted text.</aside>')
-
-
 def quick_form(citation: str = "", quote: str = "") -> str:
-    return (f'<div class="workspace-tabs"><a href="/">Full brief</a><a href="{QUICK}" aria-current="page">Quick citation</a></div>'
+    return (f'<div class="workspace-tabs"><a href="/">Full brief</a><a href="{QUICK}" aria-current="page">Quick citation</a><a href="/judgments">Case research</a></div>'
             '<p>Check a single citation against the loaded corpus. Add the quoted words if you also want them checked, '
             'or enter only a quotation to discover possible source passages. No legal-status assessment is made.</p>'
             f'<form class="quick-form" method="post" action="{QUICK}"><label for="quick-citation">Citation or case name</label>'

@@ -24,6 +24,21 @@ async function run() {
     await page.getByText('Record review', { exact: true }).click();
     await page.locator('[data-decision]').selectOption('unresolved');
     await page.locator('[data-review-note]').fill('Check the independently held source.');
+
+    const source = page.getByRole('link', {name:'Open exact catalog search (new tab)', exact:true});
+    await source.waitFor();
+    assert.equal(await source.getAttribute('rel'), 'noopener noreferrer');
+    for (const width of [390,768,1024,1440]) {
+      await page.setViewportSize({width,height:800});
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth), true);
+    }
+    const sourceTabPromise=page.context().waitForEvent('page');
+    await source.click();
+    const sourceTab=await sourceTabPromise;
+    await sourceTab.getByText('1 exact match.',{exact:true}).waitFor();
+    await sourceTab.close();
+    assert.equal(await page.locator('[data-review-note]').inputValue(), 'Check the independently held source.');
+
     await page.getByRole('button', { name: 'Save review', exact: true }).click();
     await page.getByLabel('Review title', { exact: true }).fill('Fictional saved PDF');
     await page.getByRole('button', { name: 'Save to my account' }).click();
@@ -34,6 +49,13 @@ async function run() {
     await page.getByRole('heading', { name: 'Citation findings', exact: true }).waitFor();
     assert.equal(await page.locator('[data-decision]').inputValue(), 'unresolved');
     assert.equal(await page.locator('[data-review-note]').inputValue(), 'Check the independently held source.');
+    await page.getByRole('link',{name:'Open exact catalog search (new tab)',exact:true}).waitFor();
+    const reviewDownloadPromise=page.waitForEvent('download');
+    await page.getByRole('button',{name:'Download review',exact:true}).click();
+    const reviewFile=await (await reviewDownloadPromise).path();
+    const reviewText=require('node:fs').readFileSync(reviewFile,'utf8');
+    assert.match(reviewText,/Historical source follow-up \(metadata only\)/);
+    assert.match(reviewText,/SCI register page 10/);
     await page.getByText('PDF page 3', { exact: true }).waitFor();
     assert.equal(await location.count(), 0);
     await page.locator('.report-options summary').click();
@@ -56,6 +78,13 @@ async function run() {
     await page.getByText('quote matches the cited case word for word').waitFor();
     await page.getByRole('link',{name:'Fictional Alder v. Cedar',exact:true}).click();
     await page.getByText('Indexed extracted text', {exact:false}).waitFor();
+    await page.goto(url+'/quick-check');
+    await page.getByLabel('Citation or case name').fill('1952 INSC 13');
+    await page.getByLabel('Optional quotation').fill('The missing quotation is unverified.');
+    await page.getByRole('button', { name: 'Check citation or quotation'}).click();
+    await page.getByText('Historical source follow-up',{exact:true}).waitFor();
+    await page.getByText('Exact citation number in the historical catalog; case name, quotation and legal status remain unverified.').waitFor();
+
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

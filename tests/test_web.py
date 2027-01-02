@@ -28,24 +28,24 @@ OPENER = urllib.request.build_opener(NoRedirect)
 
 
 class Site:
-    def __init__(self, tmp, corpus=None):
+    def __init__(self, tmp, corpus=None, **server_options):
         case = Case("k", "Mamman Khan versus State of Haryana", ["2025 insc 1113"], "SC", 2025,
                     "Separate trial of a legislator without legal reason is unfair to the accused.")
         self.accounts = Accounts(tmp / "a.db")
         self.log = tmp / "audit.jsonl"
         for who, admin in (("boss@firm.in", True), ("junior@firm.in", False)):
             self.accounts.use_link(self.accounts.make_link(who, admin), PASSWORD)
-        self.server = make_server(("127.0.0.1", 0), corpus if corpus is not None else Corpus([case]), self.accounts, AuditLog(self.log))
+        self.server = make_server(("127.0.0.1", 0), corpus if corpus is not None else Corpus([case]), self.accounts, AuditLog(self.log), **server_options)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.url = f"http://127.0.0.1:{self.server.server_port}"
 
-    def call(self, path, data=None, cookie="", **headers):
+    def call(self, path, data=None, cookie="", *, method=None, **headers):
         if isinstance(data, dict):
             data = urllib.parse.urlencode(data).encode()
         if cookie:
             headers["Cookie"] = cookie
         try:
-            with OPENER.open(urllib.request.Request(self.url + path, data=data, headers=headers)) as r:
+            with OPENER.open(urllib.request.Request(self.url + path, data=data, method=method, headers=headers)) as r:
                 return r.status, r.read().decode(), r.headers
         except urllib.error.HTTPError as e:
             return e.code, e.read().decode(), e.headers
@@ -81,6 +81,33 @@ def test_nothing_but_health_and_sign_in_is_open(site):
             assert (code, headers["Location"]) == (303, "/login")
     for path in ("/check", "/account", "/admin", "/logout", "/nope"):
         assert site.call(path, b"x")[0] == 401
+
+
+def test_private_robots_policy_has_get_and_head_without_session(site):
+    policy = "User-agent: *\nDisallow: /\n"
+    # Requests reach the same handler that production uses, without following redirects.
+    for cookie in ("", COOKIE + "=wrong", site.sign_in("junior@firm.in")):
+        for method in ("GET", "HEAD"):
+            code, body, headers = site.call("/robots.txt", cookie=cookie, method=method)
+            assert code == 200
+            assert headers["Content-Type"] == "text/plain; charset=utf-8"
+            assert headers["Content-Length"] == str(len(policy))
+            assert headers["Cache-Control"] == "no-store"
+            assert "Set-Cookie" not in headers and "Location" not in headers
+            assert body == (policy if method == "GET" else "")
+
+
+def test_robots_exception_does_not_open_private_routes(site):
+    review_id = "0" * 32
+    for path in ("/", "/sitemap.xml", "/robots.txt/extra", "/robots.txt.bak",
+                 "/judgments", f"/judgments/{review_id}", "/saved-reviews",
+                 f"/saved-reviews/{review_id}/data", "/saved-reviews/export"):
+        code, body, headers = site.call(path)
+        assert code == 303 and headers["Location"] == "/login" and not body
+        code, body, _ = site.call(path, method="HEAD")
+        assert code == 501 and not body
+    assert site.call("/check", b"private brief")[0] == 401
+    assert site.call("/robots.txt", b"")[:2] == (401, "Please sign in again.")
 
 
 def test_app_brand_and_public_icon_do_not_change_session_contract(site):
