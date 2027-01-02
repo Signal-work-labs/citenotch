@@ -39,6 +39,8 @@ number can confirm a citation but never mark one as wrong.
 
 For the first reviewed corrections from the PDF benchmark, see the [SCC/SCR backfill](docs/scc-scr-backfill.md).
 Use the [citation coverage audit](docs/coverage-audit.md) to compare local corpus snapshots and rank remaining gaps.
+For already-extracted historical archive artifacts, use the [review manifest audit](docs/archive-review-manifest-audit.md)
+to prioritize source verification without adding text to the index.
 
 Source: [Indian Supreme Court Judgments](https://registry.opendata.aws/indian-supreme-court-judgments/), Dattam Labs, from
 eCourts, CC-BY-4.0; changes: text extracted, headnotes and page headers removed. Judgments whose headnotes cannot be
@@ -151,6 +153,9 @@ Administrators may use the [bounded historical source review queue](docs/histori
 for the three pinned source packets. Two distinct accounts must independently
 review the original pages. Receipts never admit judgment text; the exact
 private expanded preview is a deployment prerequisite for recording reviews.
+For future cases, the offline [archive source-review worklist](docs/archive-source-review-batch.md)
+connects pinned audit candidates to exact official register locators and excludes
+existing corpus matches; it never admits text.
 
 ## Case research and private citation shortlist
 
