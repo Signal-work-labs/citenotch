@@ -8,7 +8,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlencode
 
 from .corpus import Corpus
-from . import judis_preview
+from . import judis_preview, source_review_queue
 from .historical_coverage import LABELS, REASONS, official_pdf, text_coverage
 from .historical_catalog import QueryInput, catalog_summary, lookup, open_catalog
 
@@ -50,7 +50,7 @@ def _search_controls(kind: str, value: str) -> str:
 """
 
 
-def _results(found: dict, kind: str, value: str, page_number: int, corpus: Corpus | None, previews: dict) -> str:
+def _results(found: dict, kind: str, value: str, page_number: int, corpus: Corpus | None, previews: dict, *, admin: bool = False) -> str:
     total, rows = found["matching"], found["rows"]
     if not total:
         return ('<h2>No exact match</h2><p>This citation or date was not found in this catalog. '
@@ -73,12 +73,15 @@ def _results(found: dict, kind: str, value: str, page_number: int, corpus: Corpu
         draft = judis_preview.exact_match(previews, r)
         draft_link = (f'<p><a href="{escape(judis_preview.preview_url(r["neutral"]))}">'
                       'Read review-only judgment draft</a></p>' if draft else "")
+        review_packet = source_review_queue.packets().get(r["neutral"]) if admin else None
+        review_link = (f'<p><a href="{escape(source_review_queue.detail_url(r["neutral"]))}">Open independent source review</a></p>'
+                       if review_packet and review_packet.record.matches(r) else "")
         cards.append(f"""
 <li>
 <h3>{escape(r["neutral"])}</h3><p>{escape(r["scr"])} · Decision date: {escape(r["decision_date"])}</p>
 <p class="hint">SCI register row {ordinal:,} · Archive partition {escape(partitions)} · Member {escape(r["archive_id"])}</p>
 <p class="history-availability"><strong>{LABELS[state]}</strong> · {REASONS[state]}</p>
-<p>{source_link}<a href="{SCI_REGISTER}#page={pdf_page}">Open SCI register, PDF page {pdf_page}</a></p>{draft_link}
+<p>{source_link}<a href="{SCI_REGISTER}#page={pdf_page}">Open SCI register, PDF page {pdf_page}</a></p>{draft_link}{review_link}
 </li>""")
     start = found["offset"] + 1
     end = start + len(rows) - 1
@@ -94,7 +97,7 @@ def _results(found: dict, kind: str, value: str, page_number: int, corpus: Corpu
             f'<ol class="saved-list history-results" start="{start}">{"".join(cards)}</ol>{pagination}')
 
 
-def historical_body(path: Path | None, raw_query: str, corpus: Corpus | None = None, preview: Path | None = None) -> tuple[int, str]:
+def historical_body(path: Path | None, raw_query: str, corpus: Corpus | None = None, preview: Path | None = None, *, admin: bool = False) -> tuple[int, str]:
     intro = ("<p><strong>Citation metadata only.</strong> Find historical Supreme Court citations "
              "by number or decision date. The catalog does not contain judgment text and cannot verify quotes. Text availability is checked separately against your brief-checking index.</p>")
     if path is None:
@@ -136,7 +139,7 @@ def historical_body(path: Path | None, raw_query: str, corpus: Corpus | None = N
                 previews = judis_preview.read_preview(preview)
             except (OSError, ValueError, KeyError, TypeError):
                 previews = {}
-            return 200, body + _results(found, kind, value, page_number, corpus, previews)
+            return 200, body + _results(found, kind, value, page_number, corpus, previews, admin=admin)
     except (OSError, sqlite3.Error, ValueError, TypeError, KeyError):
         return 503, intro + ("<h2>Catalog unavailable</h2><p>The historical catalog cannot be opened right now. "
                              "Brief checking is unaffected.</p>")

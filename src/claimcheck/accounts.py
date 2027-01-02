@@ -27,7 +27,7 @@ ABSOLUTE = 7 * 86400
 LINK_LIFE = 72 * 3600
 MIN_PASSWORD, MAX_PASSWORD = 12, 200
 WINDOW = 15 * 60
-LIMITS = {"pair": 8, "email": 50, "ip": 30, "mail_ip": 5, "mail_to": 2, "checks": 20, "word_pair": 10, "word_guess": 30}
+LIMITS = {"pair": 8, "email": 50, "ip": 30, "mail_ip": 5, "mail_to": 2, "checks": 20, "research": 60, "word_pair": 10, "word_guess": 30}
 # Per 15 minutes: failed sign-ins (the email limit is high so strangers cannot easily lock a user out), emails sent, briefs checked.
 _N, _R, _P = 2**15, 8, 1
 _EMAIL = re.compile(r"[^@\s<>\"']{1,64}@[a-z0-9-]+(\.[a-z0-9-]+)+")

@@ -63,3 +63,15 @@ def test_no_supplement_flattening_or_unverified_pdf(row,case):
     assert official_pdf(row)=="https://api.sci.gov.in/jonew/judis/1144.pdf"
     for changed in (supp,{**row,"neutral":"1952 INSC 14"},{**row,"decision_date":"1952-03-08"}):
         assert not official_pdf(changed)
+
+
+def test_supplement_primary_key_uses_parser_normalization(row, case):
+    supp = {**row, "supplement": "SUPP.", "scr": "[1952] SUPP. 1 SCR 513"}
+    assert text_coverage(Corpus([replace(case, citations=["1952 insc 13", "1952 1 supp scr 513"])]), supp) == "indexed"
+
+def test_legacy_supplement_competitor_is_held(row, case):
+    supp = {**row, "supplement": "SUPP.", "scr": "[1952] SUPP. 1 SCR 513"}
+    canonical = replace(case, citations=["1952 insc 13", "1952 1 supp scr 513"])
+    legacy = replace(case, id="legacy", citations=["1952 supp. 1 scr 513"])
+    assert text_coverage(Corpus([canonical, legacy]), supp) == "conflict"
+    assert text_coverage(Corpus([replace(canonical, citations=canonical.citations + ["1952 supp. 1 scr 514"])]), supp) == "conflict"

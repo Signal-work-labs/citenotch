@@ -36,7 +36,7 @@ def test_research_routes_require_auth_and_csrf(research_site):
     assert app.call("/quick-check", {"citation": "2025 INSC 1113"}, cookie=cookie,
                     Origin="https://other.example")[0] == 403
     assert "Quick citation" in app.call("/", cookie=cookie)[1]
-    assert "Judgment search" in app.call("/", cookie=cookie)[1]
+    assert "Case research" in app.call("/", cookie=cookie)[1]
 
 
 def test_quick_check_quote_and_ambiguity(research_site):

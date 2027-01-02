@@ -497,3 +497,11 @@ not an accuracy percentage: the two editions can differ, and text and
 numbers can be misrendered. No quote, legal proposition, or corpus
 admission has been verified. Nothing is fetched by the offline tool,
 and no source PDFs or extracted judgment text belong in Git.
+
+## Direct source identity and independent extraction packet
+
+The [bounded source-review packet](judis-source-review-packet.md) independently
+rechecks three exact catalog-only JUDIS identities and the corresponding
+printed SCR scans. It exposes only their original official source locators,
+compares page text using a second PDF extractor, and retains all judgments
+as held for independent human review. No text is admitted.

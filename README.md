@@ -84,7 +84,14 @@ labels are not court pinpoints. For quotes with an ellipsis, the quoted parts mu
 Matching order does not establish that the omitted wording leaves the meaning intact. Near-match quotations show the changed
 words. Unresolved citations can show possible corpus matches when the checker identifies a candidate. Record decisions and
 notes on findings and unchecked references, then download a
-plain-text review or JSON report. Use **Save review** to keep a private copy of the report, reviewer annotations,
+plain-text review or JSON report. For unresolved historical INSC/SCR citations, the result also checks the
+configured metadata catalog by exact number. It shows the official register locator and the exact official PDF
+link when that citation/decision-date tuple is independently known; it does not verify the asserted case name,
+quoted words or legal status. The automated finding remains unresolved. Source links open in a separate tab so
+review decisions stay available. The same locator is saved in the report and included in text and JSON downloads.
+Follow-up is bounded to 100 unresolved entries and 40 distinct numbers per brief; a missing or unavailable
+catalog does not turn a citation into a negative result.
+Use **Save review** to keep a private copy of the report, reviewer annotations,
 and any current comparison baseline. Saved reviews can contain excerpts. The original upload is held in memory;
 when you reopen a saved PDF review, its page references are shown without reopening the original file.
 Search by title in **Saved reviews** or pin a reopened report as the baseline for a revised brief. In **Account**,
@@ -139,6 +146,20 @@ verification. Supply either built artifact via the web command's
 read-only in container installs; neither file is the quote corpus. The app
 accepts only the exact built artifact. Missing or changed files do not break
 catalog search or brief checking. Do not commit the artifact or source PDFs.
+
+Administrators may use the [bounded historical source review queue](docs/historical-source-review-queue.md)
+for the three pinned source packets. Two distinct accounts must independently
+review the original pages. Receipts never admit judgment text; the exact
+private expanded preview is a deployment prerequisite for recording reviews.
+
+## Case research and private citation shortlist
+
+Use **Case research** to search existing indexed judgments by legal keywords,
+exact word sequence, name or citation, filter by court/year, inspect
+archive-linked extracted passages (not court pinpoints), and carry selected
+citation numbers into brief checking. Unlinked records and historical metadata
+remain explicitly limited. See [the case research workspace](docs/case-research-workspace.md)
+for coverage, source and privacy limitations.
 
 ## What it checks
 
