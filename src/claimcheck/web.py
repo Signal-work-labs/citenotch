@@ -33,6 +33,7 @@ from xml.etree import ElementTree
 from .historical_web import ROUTE as HISTORY_ROUTE, TITLE as HISTORY_TITLE, historical_body, judis_body
 from .source_followup import MAX_FINDINGS, MAX_LOOKUPS, historical_followups, followup_html
 from .research_web import QUICK, READER, ResearchIndex, ResearchInput, quick_form, quick_result, label_url
+from .treatment import ReviewedGraph
 from . import judis_preview, source_review_queue, case_research
 from .mail import Mailer
 from .oauth import OAuth, OAuthError
@@ -753,8 +754,17 @@ def make_server(
     providers = tuple((p.name, p.label) for p in oauth.providers.values()) if oauth else ()
     synthetic = sum(case.synthetic for case in corpus.cases)
     saved_reviews = SavedReviews(accounts.path)
+    graph, graph_state = None, "not configured"
+    graph_path, graph_digest = os.environ.get("CLAIMCHECK_TREATMENT_PATH"), os.environ.get("CLAIMCHECK_TREATMENT_SHA256")
+    if graph_path or graph_digest:
+        try:
+            graph = ReviewedGraph.load(corpus, Path(graph_path or ""), graph_digest or "")
+            graph_state = "loaded"
+        except (OSError, ValueError, TypeError, KeyError, sqlite3.Error) as exc:
+            print(f"Reviewed treatment artifact unavailable: {type(exc).__name__}", file=sys.stderr)
+            graph_state = "unavailable"
+    research = ResearchIndex(corpus, graph, graph_state)
     source_queue = source_review_queue.ReviewQueue(accounts.path)
-    research = ResearchIndex(corpus)
     shortlist = case_research.Shortlist(accounts.path, research, historical_catalog)
     research_workspace = case_research.Workspace(research, shortlist, historical_catalog)
     enable_ocr = os.environ.get("CLAIMCHECK_ENABLE_OCR") == "1" and ocr_available()
