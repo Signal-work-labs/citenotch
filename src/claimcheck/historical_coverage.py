@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 
 from .corpus import ARCHIVE, Corpus
+from .historical_source_links import reviewed_pdf_id
 
 # Each exact citation+date tuple was checked against the official annexure row
 # and the identically dated SCR citation/title on page 1 of the SCI JUDIS PDF.
@@ -25,11 +26,11 @@ REASONS = {
     "conflict": "The text index has a competing record or contradictory citation details.",
     "unknown": "The text index does not have enough matching primary details to link the text safely.",
 }
-SCR_KEY = re.compile(r"[0-9]{4} (?:supp\. )?[1-9][0-9]* scr [1-9][0-9]*")
+SCR_KEY = re.compile(r"[0-9]{4} (?:[1-9][0-9]*(?: supp)?|supp\. [1-9][0-9]*|supp) scr [1-9][0-9]*")
 
 
 def official_pdf(row: dict) -> str:
-    identifier = JUDIS.get((row["neutral"], row["scr"], row["decision_date"]))
+    identifier = JUDIS.get((row["neutral"], row["scr"], row["decision_date"])) or reviewed_pdf_id(row)
     return f"https://api.sci.gov.in/jonew/judis/{identifier}.pdf" if identifier else ""
 
 
@@ -37,12 +38,14 @@ def text_coverage(corpus: Corpus | None, row: dict) -> str:
     if corpus is None:
         return "unknown"
     neutral = row["neutral"].lower()
-    supplement = row["supplement"].lower()
-    scr = (f'{row["reporter_year"]} ' + (f"{supplement} " if supplement else "")
-           + f'{row["volume"]} scr {row["first_page"]}')
+    supplement = " supp" if row["supplement"] else ""
+    scr = f'{row["reporter_year"]} {row["volume"]}{supplement} scr {row["first_page"]}'
     # Including aliases when looking for a possible competing match is
     # conservative. Alias keys cannot establish a positive link by themselves.
-    candidates = {id(c): c for c in [*corpus.at(neutral), *corpus.at(scr)] if not c.synthetic}
+    # A legacy supplement key cannot prove identity, but a competing record
+    # under that spelling must still block a positive match.
+    legacy = f'{row["reporter_year"]} supp. {row["volume"]} scr {row["first_page"]}' if supplement else ""
+    candidates = {id(c): c for key in (neutral, scr, legacy) if key for c in corpus.at(key) if not c.synthetic}
     if not candidates:
         return "catalog_only"
     if len(candidates) != 1:

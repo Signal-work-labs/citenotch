@@ -258,6 +258,8 @@ td form { display: inline-block; margin: .15rem 0; }
 }
 .report-options button { text-align: start; border-color: transparent; }
 .report-options button:hover { background: var(--accent-soft); }
+.source-followup { border-left: 3px solid var(--accent); padding: .5rem .75rem; margin: .8rem 0; overflow-wrap: anywhere; }
+.source-followup h4 { margin: 0 0 .4rem; }
 .report-actions #export-text { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
 .report-actions #export-text:hover { background: var(--accent-hover); }
 #baseline-control { margin: .65rem 0; }
@@ -392,6 +394,15 @@ h3 { font-size: 1.125rem; }
 .history-availability { font-size: .94rem; }
 .history-draft-page { padding-block-start: .9rem; }
 .history-draft-text { font-family: var(--editorial); line-height: 1.7; }
+.source-review-page fieldset { min-width: 0; padding: 1rem; margin-block: 1.15rem; border: 1px solid var(--line); border-radius: 4px; }
+.source-review-page legend { font-weight: 700; padding-inline: .25rem; }
+.source-review-page fieldset label { display: block; margin: .65rem 0; }
+.source-review-page fieldset ol { padding-inline-start: 1.5rem; }
+.source-review-page fieldset li { margin-block: .65rem; }
+.source-review-page fieldset li label { display: inline; margin-inline-end: .6rem; }
+.source-review-page select { max-width: 100%; }
+.source-review-page dd { margin-inline-start: 0; overflow-wrap: anywhere; }
+.source-review-page details { margin-block: 1.2rem; }
 @media (max-width: 58rem) {
   .masthead-inner, main { width: min(100% - 2rem, 82rem); }
   .masthead-inner { flex-wrap: wrap; gap: .2rem 1rem; padding-block: .45rem; }
@@ -441,6 +452,17 @@ h3 { font-size: 1.125rem; }
 .quick-page .report-bar { margin-top: 1.25rem; }
 .quote-hit { padding: 1rem 0; border-top: 1px solid var(--line); }
 .quote-hit blockquote { font-family: var(--editorial); line-height: 1.6; }
+.research-layout { display: grid; grid-template-columns: minmax(0,1.65fr) minmax(0,1fr); gap: 1.4rem; align-items: start; margin-top: 1rem; }
+.research-layout > * { min-width: 0; }
+.research-shortlist { border: 1px solid var(--line); padding: 1rem; background: var(--paper); border-radius: 4px; overflow-wrap: anywhere; }
+.research-shortlist h2 { margin-top: 0; }
+.research-shortlist .button { width: 100%; text-align: center; text-decoration: none; }
+.research-passage { font-family: var(--editorial); margin: .75rem 0; padding: .7rem .9rem; background: var(--paper); border-left: 3px solid var(--accent); overflow-wrap: anywhere; }
+.shortlist-action { display: inline-block; margin: .3rem 0; }
+.shortlist-action button { background: var(--surface); color: var(--accent-ink); border: 1px solid var(--control-line); font-weight: 600; }
+.shortlist-action button:hover { background: var(--accent-soft); }
+.research-form > div:nth-child(2) { flex: 2 1 18rem; }
+@media (max-width: 800px) { .research-layout { grid-template-columns: 1fr; } }
 .history-pagination { margin-block: 1rem; }
 
 #authorities-panel { border: 1px solid var(--line); padding: 1rem; margin-block: .8rem; background: var(--paper); }
@@ -1192,6 +1214,16 @@ function readableReport(report) {
         '. This mapping connects editions; it does not verify the cited edition or its page numbers.');
       else if (src.indexed_citation) lines.push('Direct match in this index: ' + src.indexed_citation);
       if (src.pdf_url) lines.push('Archived judgment PDF: ' + src.pdf_url);
+    }
+    if (finding.source_followup) {
+      const followup = finding.source_followup;
+      lines.push('Historical source follow-up (metadata only): ' + followup.message);
+      for (const row of followup.matches || []) {
+        lines.push([row.neutral, row.scr, row.court, row.decision_date].join(' · '),
+          'SCI register page ' + row.register_page + ', row ' + row.register_ordinal + ': ' + row.register_url);
+        if (row.official_pdf_url) lines.push('Official judgment PDF: ' + row.official_pdf_url);
+      }
+      if (followup.matching > followup.matches.length) lines.push('More catalog matches available; search the full number.');
     }
     for (const candidate of finding.citation_candidates || []) {
       lines.push('Possible corpus match: ' + candidate.name + ' — ' + candidate.citation_keys.join(', '));

@@ -245,6 +245,10 @@ class Verifier:
         if similarity < NAME_MATCH:
             why = f"'{c.volume} {c.reporter} {c.page}' resolves to '{case.name}', which only partly matches '{c.case_name}'"
             findings.append(Finding(claim, Status.NEEDS_REVIEW, 0.5, why, [case.name]))
+        if (claim.quotes or claim.proposition) and not case.has_indexed_text():
+            return Finding(claim, Status.NEEDS_REVIEW, 0.5,
+                           "the citation resolves to an indexed record, but judgment text is unavailable; "
+                           "the quoted words or claim cannot be checked")
         matched_evidence: list[str] = []
         for q in claim.quotes:
             f = self._check_quote(claim, q, case, matched_evidence)

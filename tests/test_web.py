@@ -28,14 +28,14 @@ OPENER = urllib.request.build_opener(NoRedirect)
 
 
 class Site:
-    def __init__(self, tmp, corpus=None):
+    def __init__(self, tmp, corpus=None, **server_options):
         case = Case("k", "Mamman Khan versus State of Haryana", ["2025 insc 1113"], "SC", 2025,
                     "Separate trial of a legislator without legal reason is unfair to the accused.")
         self.accounts = Accounts(tmp / "a.db")
         self.log = tmp / "audit.jsonl"
         for who, admin in (("boss@firm.in", True), ("junior@firm.in", False)):
             self.accounts.use_link(self.accounts.make_link(who, admin), PASSWORD)
-        self.server = make_server(("127.0.0.1", 0), corpus if corpus is not None else Corpus([case]), self.accounts, AuditLog(self.log))
+        self.server = make_server(("127.0.0.1", 0), corpus if corpus is not None else Corpus([case]), self.accounts, AuditLog(self.log), **server_options)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.url = f"http://127.0.0.1:{self.server.server_port}"
 

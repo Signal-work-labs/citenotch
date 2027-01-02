@@ -31,8 +31,9 @@ from urllib.parse import parse_qs, urlsplit
 from xml.etree import ElementTree
 
 from .historical_web import ROUTE as HISTORY_ROUTE, TITLE as HISTORY_TITLE, historical_body, judis_body
-from .research_web import QUICK, READER, ResearchIndex, ResearchInput, search_body, quick_form, quick_result, label_url
-from . import judis_preview
+from .source_followup import MAX_FINDINGS, MAX_LOOKUPS, historical_followups, followup_html
+from .research_web import QUICK, READER, ResearchIndex, ResearchInput, quick_form, quick_result, label_url
+from . import judis_preview, source_review_queue, case_research
 from .mail import Mailer
 from .oauth import OAuth, OAuthError
 from .accounts import ABSOLUTE, AccountError, Accounts, Busy, Throttled, User
@@ -63,29 +64,30 @@ def page(title: str, body: str, user: User | None = None, script: bool = False, 
     if user:
         current = active or {"Check a brief": "/", "Your account": "/account", "Users": "/admin",
                              "Saved reviews": "/saved-reviews", HISTORY_TITLE: HISTORY_ROUTE,
-                             judis_preview.TITLE: HISTORY_ROUTE, "Coverage & help": "/coverage",
-                             "Quick citation": "/", "Judgment search": READER, "Judgment reader": READER,
+                             judis_preview.TITLE: HISTORY_ROUTE, source_review_queue.TITLE: source_review_queue.ROUTE, "Coverage & help": "/coverage",
+                             "Quick citation": "/", "Case research": READER, "Judgment reader": READER,
                              "Fictional review": "/"}.get(title)
         def link(url: str, label: str) -> str:
             return (f'<a href="{url}"' + (' aria-current="page"' if url == current else "")
                     + f'>{escape(label)}</a>')
-        source_active = ' data-current' if current in (HISTORY_ROUTE, READER, "/coverage") else ""
+        source_active = ' data-current' if current in (HISTORY_ROUTE, "/coverage", source_review_queue.ROUTE) else ""
         account_active = ' data-current' if current in ("/account", "/admin") else ""
         account = link("/account", "Account") + (link("/admin", "Users") if user.admin else "")
         nav = (
             '<nav class="primary-nav" aria-label="Main">'
-            + link("/", "Check a brief") + link("/saved-reviews", "Saved reviews") + '</nav>'
+            + link("/", "Check a brief") + link(READER, "Case research") + link("/saved-reviews", "Saved reviews") + '</nav>'
             '<nav class="utility-nav" aria-label="Sources and account">'
             f'<details class="nav-menu"{source_active}><summary>Sources &amp; help</summary>'
-            '<div class="nav-popover">' + link(READER, "Judgment search") + link(HISTORY_ROUTE, HISTORY_TITLE) + link("/coverage", "Coverage & help")
+            '<div class="nav-popover">' + link(HISTORY_ROUTE, HISTORY_TITLE) + link("/coverage", "Coverage & help")
+            + (link(source_review_queue.ROUTE, source_review_queue.TITLE) if user.admin else "")
             + '</div></details>'
             f'<details class="nav-menu"{account_active}><summary>Account</summary><div class="nav-popover">'
             + account + '<form method="post" action="/logout"><button type="submit">Sign out</button></form>'
             '</div></details></nav>'
         )
     main_class = {
-        "Users": ' class="admin-page"', "Check a brief": ' class="brief-page"',
-        "Quick citation": ' class="quick-page"', "Judgment search": ' class="register-page history-page"', "Judgment reader": ' class="reading-page"',
+        "Users": ' class="admin-page"', source_review_queue.TITLE: ' class="register-page source-review-page"', "Check a brief": ' class="brief-page"',
+        "Quick citation": ' class="quick-page"', "Case research": ' class="register-page history-page research-page"', "Judgment reader": ' class="reading-page"',
         "Saved reviews": ' class="register-page"', HISTORY_TITLE: ' class="register-page history-page"',
         judis_preview.TITLE: ' class="reading-page"', "Your account": ' class="settings-page"',
         "Coverage & help": ' class="reading-page"', "Fictional review": ' class="sample-page"',
@@ -114,11 +116,12 @@ def _field(label: str, name: str, kind: str = "password", complete: str = "new-p
             f'value="{escape(value)}"{" required" if required else ""}>')
 
 
-def home_page(user: User, cases: int, synthetic: int = 0, *, saved: str = "", sample: bool = False, enable_ocr: bool = False) -> str:
+def home_page(user: User, cases: int, synthetic: int = 0, *, saved: str = "", sample: bool = False, enable_ocr: bool = False, research_text: str = "") -> str:
     example = "Separate trial of a legislator without legal reason is unfair to the accused. Mamman Khan v. State of Haryana, 2025 INSC 1113."
     if synthetic == cases:
         example = "An owner owes independent contractors a duty to inspect loading platforms for latent defects. Hartwell v. Orrin Logistics, 412 Synth. Rep. 118 (Synth. Cir. 2004)."
-    sample_text = escape(example) if sample else ""
+    sample_text = escape(research_text or (example if sample else ""))
+    shortlist_notice = ('<p class="coverage-warning">Loaded your research shortlist: citation numbers only, not a brief, proposition, quotation or legal-status conclusion. Edit or run the check when ready. <a href="/judgments#research-shortlist">Back to shortlist</a>.</p>' if research_text else "")
     coverage = f" ({synthetic:,} fictional)" if synthetic else ""
     case_label = "case" if cases == 1 else "cases"
     ocr_control = ('<label class="ocr-choice"><input type="checkbox" id="use-ocr"> Try local English OCR on '
@@ -131,7 +134,7 @@ def home_page(user: User, cases: int, synthetic: int = 0, *, saved: str = "", sa
   </div>
 </div>
 <div id="intake-view">
-  <div class="workspace-tabs"><a href="/" aria-current="page">Full brief</a><a href="/quick-check">Quick citation</a></div>
+  <div class="workspace-tabs"><a href="/" aria-current="page">Full brief</a><a href="/quick-check">Quick citation</a><a href="/judgments">Case research</a></div>{shortlist_notice}
   <p class="lead">Upload a document or paste the passages you want to verify.</p>
   <div id="resume-review" class="form-row workspace-notice" hidden>
     <p id="resume-summary" class="hint">A report is ready to review.</p>
@@ -449,7 +452,7 @@ def _source_context(finding: Finding) -> str:
         '<div class="judgment-source"><strong>' + escape(source.name) + '</strong>'
         + (f'<p class="hint">{escape(description)}</p>' if description else '')
         + (f'<p class="hint">{escape(citations)}</p>' if citations else '')
-        + mapping + f'<p>{link}</p><p><a href="{escape(label_url("name", source.name), quote=True)}">Find this judgment in the index</a></p></div>'
+        + mapping + f'<p>{link}</p><p><a href="{escape(label_url("name", source.name), quote=True)}" target="_blank" rel="noopener noreferrer">Find this judgment in the index (new tab)</a></p></div>'
     )
 
 
@@ -518,7 +521,7 @@ def _citation_candidates_html(finding: Finding) -> str:
     for candidate in finding.citation_candidates:
         description = " · ".join(value for value in (candidate.court, str(candidate.year or "")) if value)
         keys = ", ".join(candidate.citation_keys)
-        rows.append(f"<li><strong>{escape(candidate.name)}</strong> {escape(description)}<br>{escape(keys)}</li>")
+        rows.append(f'<li><strong><a href="{escape(label_url("name", candidate.name), quote=True)}" target="_blank" rel="noopener noreferrer">{escape(candidate.name)}</a></strong> {escape(description)}<br>{escape(keys)}</li>')
     return (
         '<details><summary>Possible corpus matches</summary>'
         '<p class="hint">Compare the case and citation with your source before making a correction. '
@@ -548,7 +551,8 @@ def _reference_pdf_pages(report: Report, reference: str, pdf: PDFBrief | None) -
                    for page in range(pdf.page(start), pdf.page(end - 1) + 1) if page not in unreadable})
 
 
-def render_html(report: Report, *, interactive: bool = False, pdf: PDFBrief | None = None) -> str:
+def render_html(report: Report, *, interactive: bool = False, pdf: PDFBrief | None = None,
+                source_followups: dict[int, dict] | None = None) -> str:
     checked = len(report.findings)
     verified = report.counts.get(Status.VERIFIED.value, 0)
     unchecked = len(report.unchecked)
@@ -648,6 +652,10 @@ def render_html(report: Report, *, interactive: bool = False, pdf: PDFBrief | No
             '<button id="next-pending" type="button" hidden>Next pending item</button>'
             f'<span class="hint" id="filter-status" role="status">{shown:,} of {total:,} shown</span></div>'
         )
+    if source_followups:
+        out.append(f'<p class="hint">Historical source follow-up covers up to {MAX_FINDINGS} unresolved entries and '
+                   f'{MAX_LOOKUPS} distinct catalog lookups. Other references require independent source research. '
+                   'Catalog locators do not change automated findings.</p>')
     ranked = sorted(enumerate(report.findings), key=lambda item: -SEVERITY[item[1].status])
     lead = next((i for i, finding in ranked if finding.status is not Status.VERIFIED), None)
     out.append('<div class="findings-list">')
@@ -675,6 +683,7 @@ def render_html(report: Report, *, interactive: bool = False, pdf: PDFBrief | No
             f'<p class="finding-reason">{escape(reason)}</p>'
         )
         out.append(_citation_candidates_html(finding))
+        out.append(followup_html((source_followups or {}).get(index), finding))
         if finding.claim.text or finding.evidence or finding.quote_changes or finding.source:
             out.append(_evidence_html(finding, expanded=interactive and index == lead and bool(finding.evidence)))
         if interactive:
@@ -735,6 +744,7 @@ def make_server(
     address: tuple[str, int], corpus: Corpus, accounts: Accounts, audit: AuditLog | None = None, behind_proxy: bool = False,
     oauth: OAuth | None = None, mailer: Mailer | None = None, public_url: str = "", open_signup: bool = False,
     *, historical_catalog: Path | None = None, historical_judis_preview: Path | None = None,
+    source_review_preview: Path | None = None,
 ) -> ThreadingHTTPServer:
     if mailer and not public_url.startswith("https://"):
         raise ValueError("CLAIMCHECK_PUBLIC_URL must be the site's https:// address when email is set")  # emailed links never trust the Host header
@@ -743,7 +753,10 @@ def make_server(
     providers = tuple((p.name, p.label) for p in oauth.providers.values()) if oauth else ()
     synthetic = sum(case.synthetic for case in corpus.cases)
     saved_reviews = SavedReviews(accounts.path)
+    source_queue = source_review_queue.ReviewQueue(accounts.path)
     research = ResearchIndex(corpus)
+    shortlist = case_research.Shortlist(accounts.path, research, historical_catalog)
+    research_workspace = case_research.Workspace(research, shortlist, historical_catalog)
     enable_ocr = os.environ.get("CLAIMCHECK_ENABLE_OCR") == "1" and ocr_available()
     busy = threading.Lock()  # one check at a time: bounds memory
 
@@ -860,16 +873,32 @@ def make_server(
             if user is None:
                 return self.go("/login")
             if url.path == "/":
+                if url.query == "research=1":
+                    try:
+                        text = shortlist.brief_text(user.id)
+                    except sqlite3.Error:
+                        return self.reply(503, "Research shortlist temporarily unavailable.")
+                    if not text:
+                        return self.go(READER + "#research-shortlist")
+                    return self.html(home_page(user, len(corpus), synthetic, enable_ocr=enable_ocr, research_text=text))
                 return self.html(home_page(user, len(corpus), synthetic, sample=url.query == "sample=1", enable_ocr=enable_ocr))
             if url.path == QUICK:
                 return self.html(page("Quick citation", quick_form(), user))
             if url.path == READER or re.fullmatch(r"/judgments/[0-9a-f]{32}(/citations)?", url.path):
                 if not busy.acquire(blocking=False):
-                    return self.html(page("Judgment search", '<p role="alert">Another check is using the index. Try again shortly.</p>', user), 503)
+                    return self.html(page("Case research", '<p role="alert">Another check is using the index. Try again shortly.</p>', user), 503)
                 try:
                     if url.path == READER:
-                        code, body = search_body(research, url.query)
-                        title = "Judgment search"
+                        if url.query:
+                            try:
+                                accounts.limit(("research", user.id))
+                            except Throttled:
+                                return self.reply(429, "Too many case research requests. Try again shortly.")
+                        try:
+                            code, body = research_workspace.body(user.id, self.token, url.query)
+                        except sqlite3.Error:
+                            return self.reply(503, "Case research temporarily unavailable.")
+                        title = "Case research"
                     elif url.path.endswith("/citations"):
                         if url.query:
                             return self.reply(400, "Unexpected query.")
@@ -888,11 +917,15 @@ def make_server(
             if url.path == "/sample-review":
                 return self.html(sample_review_page(user))
             if url.path == HISTORY_ROUTE:
-                code, body = historical_body(historical_catalog, url.query, corpus, historical_judis_preview)
+                code, body = historical_body(historical_catalog, url.query, corpus, historical_judis_preview, admin=user.admin)
                 return self.html(page(HISTORY_TITLE, body, user), code)
             if url.path == judis_preview.ROUTE:
                 code, body = judis_body(historical_catalog, historical_judis_preview, url.query)
                 return self.html(page(judis_preview.TITLE, body, user), code)
+            if url.path == source_review_queue.ROUTE:
+                if not user.admin:
+                    return self.reply(404, "Not found.")
+                return self.source_review_get(user, url.query)
             if url.path == "/coverage":
                 return self.html(coverage_page(user, len(corpus), synthetic))
             if url.path == "/saved-reviews":
@@ -932,6 +965,16 @@ def make_server(
                 return self.check(user)
             if path == QUICK:
                 return self.quick_check(user)
+            if path == case_research.SHORTLIST:
+                if urlsplit(self.path).query:
+                    return self.reply(400, "Invalid shortlist request.")
+                return self.research_shortlist(user)
+            if path == source_review_queue.ROUTE:
+                if not user.admin:
+                    return self.reply(404, "Not found.")
+                if urlsplit(self.path).query:
+                    return self.reply(400, "Invalid source review request.")
+                return self.source_review_post(user)
             if path == "/saved-reviews":
                 return self.save_review(user)
             delete_match = re.fullmatch(r"/saved-reviews/([0-9a-f]{32})/delete", path)
@@ -960,6 +1003,97 @@ def make_server(
                 return self.reply(400, "The form could not be read.")
             action(user, form)
 
+        def research_shortlist(self, user: User) -> None:
+            raw = self.body(MAX_FORM, "The form is too large.")
+            if raw is None:
+                return
+            try:
+                accounts.limit(("research", user.id))
+                fields = parse_qs(raw.decode(), keep_blank_values=True, strict_parsing=True, max_num_fields=4)
+                if set(fields) != {"csrf", "action", "item", "back"} or any(len(v)!=1 for v in fields.values()):
+                    raise ValueError
+                back = case_research.parse_query(fields["back"][0], research_workspace.courts)
+                shortlist.change(user.id, fields["action"][0], fields["item"][0], fields["csrf"][0], self.token)
+            except Throttled:
+                return self.reply(429, "Too many case research requests. Try again shortly.")
+            except PermissionError:
+                return self.reply(403, "Shortlist request denied.")
+            except case_research.ShortlistError as exc:
+                return self.html(page("Case research", _alert(str(exc)) + '<p><a href="/judgments#research-shortlist">Back to case research</a></p>', user), 400)
+            except (ValueError, UnicodeError):
+                return self.reply(400, "Invalid shortlist form.")
+            except sqlite3.Error:
+                return self.reply(503, "Research shortlist temporarily unavailable.")
+            return self.go(READER + ("?" + back.encoded() if back.encoded() else "") + "#research-shortlist")
+
+        def source_review_get(self, user: User, query: str) -> None:
+            try:
+                if not query:
+                    body = source_review_queue.queue_body(source_queue, user, historical_catalog, source_review_preview)
+                    return self.html(page(source_review_queue.TITLE, body, user))
+                if len(query) > 160:
+                    raise ValueError
+                fields = parse_qs(query, keep_blank_values=True, strict_parsing=True, max_num_fields=2)
+                if (set(fields) not in ({"citation"}, {"citation", "receipt"}, {"citation", "draft"}) or any(len(v) != 1 for v in fields.values())
+                        or any(fields[k] != ["1"] for k in ("receipt", "draft") if k in fields)):
+                    raise ValueError
+                packet = source_review_queue.packets().get(fields["citation"][0])
+                if packet is None:
+                    return self.reply(404, "Source review packet not found.")
+                if "receipt" in fields:
+                    receipt = source_queue.receipt(user, packet)
+                    if receipt is None:
+                        return self.reply(404, "Source review receipt not found.")
+                    return self.reply(200, json.dumps(receipt), "application/json",
+                                      Content_Disposition='attachment; filename="citenotch-source-review.json"')
+            except PermissionError:
+                return self.reply(404, "Not found.")
+            except ValueError:
+                return self.reply(400, "Invalid source review query.")
+            except sqlite3.Error:
+                return self.reply(503, "Source review temporarily unavailable.")
+            try:
+                draft = source_review_queue.load_draft(packet, historical_catalog, source_review_preview)
+            except (OSError, ValueError, KeyError, TypeError, sqlite3.Error):
+                draft = None
+            if "draft" in fields:
+                if draft is None:
+                    return self.reply(503, "Pinned source draft unavailable.")
+                body = (f'<p><a href="{escape(source_review_queue.detail_url(packet.record.neutral))}">Back to review packet</a></p>'
+                        + judis_preview.render(draft))
+                return self.html(page(source_review_queue.TITLE, body, user, heading="Review-only judgment draft"))
+            try:
+                body = source_review_queue.detail_body(source_queue, user, packet, draft, self.token)
+            except (PermissionError, sqlite3.Error):
+                return self.reply(503, "Source review temporarily unavailable.")
+            return self.html(page(source_review_queue.TITLE, body, user), 200 if draft else 503)
+
+        def source_review_post(self, user: User) -> None:
+            raw = self.body(MAX_FORM, "The form is too large.")
+            if raw is None:
+                return
+            try:
+                fields = parse_qs(raw.decode(), keep_blank_values=True, strict_parsing=True, max_num_fields=32)
+                citation = fields.pop("citation", [])
+                if len(citation) != 1:
+                    raise ValueError
+                packet = source_review_queue.packets().get(citation[0])
+                if packet is None:
+                    return self.reply(404, "Source review packet not found.")
+                if source_review_queue.load_draft(packet, historical_catalog, source_review_preview) is None:
+                    return self.reply(503, "Pinned source packet unavailable. No review was recorded.")
+                source_queue.record(user, packet, fields, self.token)
+            except PermissionError:
+                return self.reply(403, "Source review request denied.")
+            except source_review_queue.ReviewError as exc:
+                return self.html(page(source_review_queue.TITLE, _alert(str(exc)) +
+                                      f'<p><a href="{escape(source_review_queue.detail_url(packet.record.neutral))}">Return to review packet</a></p>', user), 400)
+            except (OSError, KeyError, TypeError, sqlite3.Error):
+                return self.reply(503, "Source review temporarily unavailable.")
+            except ValueError:
+                return self.reply(400, "Invalid source review form.")
+            return self.go(source_review_queue.detail_url(packet.record.neutral))
+
         def quick_check(self, user: User) -> None:
             try:
                 accounts.limit(("checks", user.id))
@@ -985,6 +1119,7 @@ def make_server(
                             f'<h3>{escape(finding.claim.citation.raw)}</h3><span class="badge">{label}</span></header>'
                             f'<p class="finding-reason">{escape(finding.reason)}</p>'
                             + _citation_candidates_html(finding)
+                            + followup_html(historical_followups(historical_catalog, [finding]).get(0), finding)
                             + (_evidence_html(finding, expanded=True) if finding.source or finding.evidence or finding.claim.text else "")
                             + f'<p class="hint report-footnote">{escape(corpus.note())}</p></article>')
                 code, body = quick_result(research, citation, quote, render)
@@ -1156,6 +1291,7 @@ def make_server(
                 warnings = pdf.warnings() if pdf else []
                 record("check_requested", user=user.id)
                 report = Verifier(corpus).check_text(text, coverage_warnings=warnings)
+                source_followups = historical_followups(historical_catalog, report.findings)
                 record("document_checked", user=user.id, claims=len(report.findings), unchecked=len(report.unchecked),
                        worst=report.worst.value)
             except BadInput as e:
@@ -1171,6 +1307,8 @@ def make_server(
                 data = report.to_dict()
                 for original, finding in zip(report.findings, data["findings"]):
                     finding["citation_key"] = original.claim.citation.key
+                for index, followup in source_followups.items():
+                    data["findings"][index]["source_followup"] = followup
                 if report.unchecked:
                     data["unchecked_reasons"] = _unchecked_breakdown(report.unchecked)
                 if pdf:
@@ -1186,11 +1324,11 @@ def make_server(
                     for finding in data["findings"]:
                         citation = finding["claim"]["citation"]
                         finding["pdf_pages"] = [pdf.page(citation["start"]), pdf.page(citation["end"] - 1)]
-                payload = {"html": render_html(report, interactive=True, pdf=pdf), "report": data}
+                payload = {"html": render_html(report, interactive=True, pdf=pdf, source_followups=source_followups), "report": data}
                 snapshot = json.dumps(payload)
                 return self.reply(200, snapshot, "application/json", Vary="Accept",
                                   X_Review_Proof=saved_reviews.proof(user.id, snapshot))
-            self.reply(200, render_html(report, pdf=pdf), "text/html", Vary="Accept")
+            self.reply(200, render_html(report, pdf=pdf, source_followups=source_followups), "text/html", Vary="Accept")
 
         def log_message(self, *args) -> None:
             pass
@@ -1204,6 +1342,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--corpus", default="data/insc")
     ap.add_argument("--historical-judis-preview", type=Path, help="optional pinned review-only JUDIS sidecar")
+    ap.add_argument("--source-review-preview", type=Path, help="optional separately mounted administrator-only expanded JUDIS review sidecar")
     ap.add_argument("--historical-catalog", type=Path, help="optional, separate read-only .catalog.sqlite3")
     ap.add_argument("--audit", help="audit log of its own; never share one with the command line tool")
     ap.add_argument("--accounts", default="accounts/accounts.db")
@@ -1219,7 +1358,8 @@ def main() -> int:
         server = make_server((args.host, args.port), corpus, Accounts(args.accounts), audit, args.behind_proxy,
                              OAuth.from_env(dict(os.environ), log=lambda m: print(m, file=sys.stderr)),
                              Mailer.from_env(dict(os.environ)), os.environ.get("CLAIMCHECK_PUBLIC_URL", ""),
-                             os.environ.get("CLAIMCHECK_SIGNUP") == "open", historical_catalog=args.historical_catalog, historical_judis_preview=args.historical_judis_preview)
+                             os.environ.get("CLAIMCHECK_SIGNUP") == "open", historical_catalog=args.historical_catalog, historical_judis_preview=args.historical_judis_preview,
+                             source_review_preview=args.source_review_preview)
     except (OSError, ValueError, sqlite3.Error) as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
