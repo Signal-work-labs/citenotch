@@ -151,6 +151,9 @@ Administrators may use the [bounded historical source review queue](docs/histori
 for the three pinned source packets. Two distinct accounts must independently
 review the original pages. Receipts never admit judgment text; the exact
 private expanded preview is a deployment prerequisite for recording reviews.
+For future cases, the offline [archive source-review worklist](docs/archive-source-review-batch.md)
+connects pinned audit candidates to exact official register locators and excludes
+existing corpus matches; it never admits text.
 
 ## Case research and private citation shortlist
 
